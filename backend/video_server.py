@@ -12,6 +12,14 @@ from video_core import (
     summarize_video,
     translate_text,
 )
+from typing import Any, List, Optional
+from video_core import (
+    extract_video_id,
+    fetch_youtube_transcript,
+    summarize_comments,
+    summarize_video,
+    translate_text,
+)
 
 load_dotenv()
 
@@ -89,6 +97,18 @@ def summarize_get(url: str = Query(...)):
 @app.post("/api/translate")
 def translate_post(req: TranslateRequest):
     res = translate_text(req.text, req.target_language)
+    if not res.get("success"):
+        raise HTTPException(status_code=502, detail=res.get("error"))
+    return res
+
+class SummarizeCommentsRequest(BaseModel):
+    video_id: Optional[str] = None
+    comments: List[Any]
+
+
+@app.post("/api/summarize-comments")
+def summarize_comments_post(req: SummarizeCommentsRequest):
+    res = summarize_comments(comments=req.comments, video_id=req.video_id)
     if not res.get("success"):
         raise HTTPException(status_code=502, detail=res.get("error"))
     return res

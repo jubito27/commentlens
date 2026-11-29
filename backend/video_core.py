@@ -384,3 +384,70 @@ def translate_text(text: str, target_language: str = "Hinglish") -> Dict[str, An
         }
     except Exception as exc:
         return {"success": False, "error": str(exc)}
+COMMENTS_SUMMARY_CACHE: TTLCache = TTLCache(maxsize=200, ttl=86400)
+
+COMMENTS_SUMMARY_SYSTEM = (
+    "You are an expert YouTube audience analyst. Analyze viewer comments and extract "
+    "clear, concise insights in clean Markdown without fluff."
+)
+
+COMMENTS_SUMMARY_TEMPLATE = """Analyze the following YouTube video comments and generate a structured audience report:
+
+### Requirements:
+1. **Overall Discussion**: 2-3 crisp lines summarizing what viewers are talking about most.
+2. **Common Feedback**: Bullet points on what the audience liked or appreciated.
+3. **Audience Suggestions**: Bullet points on ideas, requests, or improvements viewers want.
+4. **Key Concerns & Complaints**: Bullet points on criticisms, doubts, or issues raised (mention if none).
+
+Comments ({count} samples):
+{comments_block}
+"""
+
+
+def summarize_comments(comments: list, video_id: Optional[str] = None) -> Dict[str, Any]:
+    if not comments or not isinstance(comments, list):
+        return {"success": False, "error": "Provide a non-empty 'comments' list."}
+
+    vid = extract_video_id(video_id) if video_id else None
+    if vid:
+        cached = _cache_get(COMMENTS_SUMMARY_CACHE, f"csum:{vid}")
+        if cached:
+            return {**cached, "cached": True}
+
+    formatted_lines = []
+    for item in comments[:150]:
+        if isinstance(item, dict):
+            txt = str(item.get("comment") or item.get("text") or "").strip()
+            sent = item.get("sentiment", "")
+            likes = item.get("likes", 0)
+            if txt:
+                tag = f"[{sent}, {likes} likes] " if sent else ""
+                formatted_lines.append(f"- {tag}{txt}")
+        else:
+            txt = str(item).strip()
+            if txt:
+                formatted_lines.append(f"- {txt}")
+
+    if not formatted_lines:
+        return {"success": False, "error": "No valid comment texts provided."}
+
+    comments_block = "\n".join(formatted_lines)[:28000]
+    try:
+        summary_text, provider = generate_with_fallback(
+            COMMENTS_SUMMARY_SYSTEM,
+            COMMENTS_SUMMARY_TEMPLATE.format(
+                count=len(formatted_lines),
+                comments_block=comments_block,
+            ),
+        )
+        payload = {
+            "success": True,
+            "video_id": vid,
+            "summary": summary_text,
+            "llm_provider": provider,
+        }
+        if vid:
+            _cache_set(COMMENTS_SUMMARY_CACHE, f"csum:{vid}", payload)
+        return {**payload, "cached": False}
+    except Exception as exc:
+        return {"success": False, "error": str(exc)}
