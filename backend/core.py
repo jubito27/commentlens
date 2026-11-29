@@ -3,8 +3,9 @@ from datetime import datetime
 import html
 import os
 import re
-from typing import Dict, List
 import time
+from typing import Dict, List
+
 import numpy as np
 import requests
 import torch
@@ -105,8 +106,7 @@ def fetch_youtube_comments(video_id: str, max_comments: int = 150) -> List[Dict]
     return items_out
 
 
-
-def extract_top_keywords(scored_items: List[Dict], limit: int = 8) -> List[Dict]:
+def extract_top_keywords(scored_items: List[Dict], limit: int = 24) -> List[Dict]:
     word_counts = Counter()
     word_sentiments = {}
 
@@ -161,26 +161,22 @@ def build_timeline(scored_items: List[Dict]) -> List[Dict]:
     unique_months = sorted({(dt.year, dt.month) for dt, _ in dated})
 
     buckets = {}
-
     if span_seconds < 86400:
         for dt, sent in dated:
             key = dt.strftime("%Y-%m-%d %H")
-            label = dt.strftime("%H:00")
-            buckets.setdefault(key, {"label": label, "Positive": 0, "Neutral": 0, "Negative": 0})
+            buckets.setdefault(key, {"label": dt.strftime("%H:00"), "Positive": 0, "Neutral": 0, "Negative": 0})
             buckets[key][sent] += 1
         ordered_keys = sorted(buckets.keys())[-8:]
     elif len(unique_days) <= 7:
         for dt, sent in dated:
             key = dt.strftime("%Y-%m-%d")
-            label = dt.strftime("%d %b")
-            buckets.setdefault(key, {"label": label, "Positive": 0, "Neutral": 0, "Negative": 0})
+            buckets.setdefault(key, {"label": dt.strftime("%d %b"), "Positive": 0, "Neutral": 0, "Negative": 0})
             buckets[key][sent] += 1
         ordered_keys = sorted(buckets.keys())
     elif 2 <= len(unique_months) <= 8:
         for dt, sent in dated:
             key = dt.strftime("%Y-%m")
-            label = dt.strftime("%b '%y")
-            buckets.setdefault(key, {"label": label, "Positive": 0, "Neutral": 0, "Negative": 0})
+            buckets.setdefault(key, {"label": dt.strftime("%b '%y"), "Positive": 0, "Neutral": 0, "Negative": 0})
             buckets[key][sent] += 1
         ordered_keys = sorted(buckets.keys())
     else:
@@ -220,8 +216,8 @@ class CommentLensAnalyzer:
     def __init__(self):
         self.device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
         if self.device.type == "cpu":
-            num_threads = int(os.getenv("TORCH_THREADS", "4"))
-            torch.set_num_threads(num_threads)
+            threads = int(os.getenv("TORCH_THREADS", "4"))
+            torch.set_num_threads(threads)
             try:
                 torch.set_num_interop_threads(1)
             except RuntimeError:
@@ -252,34 +248,11 @@ class CommentLensAnalyzer:
         self.cache = {}
 
     @torch.inference_mode()
-    def analyze(self, video_id: str, max_comments: int = 150) -> Dict:
-        vid = extract_video_id(video_id)
-        if not vid:
-            return {"error": "Invalid YouTube URL or video ID.", "retryable": False}
-
-        max_comments = max(10, min(int(max_comments), 200))
-        cache_key = f"v2:{vid}:{max_comments}"
-        if cache_key in self.cache:
-            return self.cache[cache_key]
-
-        t0 = time.perf_counter()
-        try:
-            raw_items = fetch_youtube_comments(vid, max_comments)
-        except ValueError as exc:
-            return {"error": str(exc), "retryable": False}
-        except Exception as exc:
-            return {"error": str(exc), "retryable": True}
-        yt_ms = round((time.perf_counter() - t0) * 1000)
-
-        if not raw_items:
-            return {"error": "No comments found for this video.", "retryable": False}
-
-        t1 = time.perf_counter()
-        # Identical comments ko sirf ek baar model se pass karo
-        unique_texts = list(dict.fromkeys(item["text"] for item in raw_items))
+    def score_texts(self, texts: List[str]) -> List[Dict]:
+        unique_texts = list(dict.fromkeys(texts))
         order = np.argsort([len(c) for c in unique_texts])
+        scored_map = {}
         batch_size = 64 if self.device.type == "cuda" else 32
-        score_map = {}
 
         for start in range(0, len(unique_texts), batch_size):
             batch_idx = order[start : start + batch_size]
@@ -301,50 +274,75 @@ class CommentLensAnalyzer:
 
             probs = torch.softmax(logits.float(), dim=-1).cpu().numpy()
 
-            for text, p in zip(batch_texts, probs):
+            for txt, p in zip(batch_texts, probs):
                 pred_id = int(np.argmax(p))
                 conf = float(p[pred_id])
                 sentiment = "Neutral" if conf < CONFIDENCE_THRESHOLD else self.model.config.id2label[pred_id]
-                score_map[text] = (sentiment, round(conf, 4))
+                scored_map[txt] = {"sentiment": sentiment, "confidence": round(conf, 4)}
+
+        return [scored_map[t] for t in texts]
+
+    def analyze(self, video_id: str, max_comments: int = 150) -> Dict:
+        t0 = time.perf_counter()
+        vid = extract_video_id(video_id)
+        if not vid:
+            return {"error": "Please provide a valid YouTube video URL or 11-character video ID."}
+
+        max_comments = max(10, min(int(max_comments), 200))
+        cache_key = f"v3:{vid}:{max_comments}"
+        if cache_key in self.cache:
+            return self.cache[cache_key]
+
+        try:
+            raw_items = fetch_youtube_comments(vid, max_comments)
+        except Exception as exc:
+            return {"error": str(exc)}
+
+        if not raw_items:
+            return {"error": "No comments found for this video."}
+
+        t_yt = time.perf_counter()
+        preds = self.score_texts([item["text"] for item in raw_items])
+        t_inf = time.perf_counter()
 
         scored = []
-        for item in raw_items:
-            sentiment, conf = score_map[item["text"]]
+        counts = {"Positive": 0, "Negative": 0, "Neutral": 0}
+        total_chars = 0
+        total_words = 0
+        total_likes = 0
+
+        for item, pred in zip(raw_items, preds):
+            txt = item["text"]
+            sent = pred["sentiment"]
+            counts[sent] += 1
+            total_chars += len(txt)
+            total_words += len(txt.split())
+            total_likes += item["likes"]
+
             scored.append(
                 {
-                    "comment": item["text"],
-                    "sentiment": sentiment,
-                    "confidence": conf,
+                    "comment": txt,
+                    "sentiment": sent,
+                    "confidence": pred["confidence"],
                     "published_at": item["published_at"],
                     "likes": item["likes"],
                 }
             )
-        inf_ms = round((time.perf_counter() - t1) * 1000)
 
         total = len(scored)
-        counts = {"Positive": 0, "Negative": 0, "Neutral": 0}
-        for item in scored:
-            counts[item["sentiment"]] += 1
-
         percentages = {k: round((v / total) * 100, 2) for k, v in counts.items()}
         overall_mood = max(counts, key=counts.get)
 
-        top_positive = [
-            {"comment": x["comment"], "sentiment": x["sentiment"], "confidence": x["confidence"]}
-            for x in sorted(
-                [x for x in scored if x["sentiment"] == "Positive"],
-                key=lambda x: x["confidence"],
-                reverse=True,
-            )[:3]
-        ]
-        top_negative = [
-            {"comment": x["comment"], "sentiment": x["sentiment"], "confidence": x["confidence"]}
-            for x in sorted(
-                [x for x in scored if x["sentiment"] == "Negative"],
-                key=lambda x: x["confidence"],
-                reverse=True,
-            )[:3]
-        ]
+        top_positive = sorted(
+            [x for x in scored if x["sentiment"] == "Positive"],
+            key=lambda x: x["confidence"],
+            reverse=True,
+        )[:3]
+        top_negative = sorted(
+            [x for x in scored if x["sentiment"] == "Negative"],
+            key=lambda x: x["confidence"],
+            reverse=True,
+        )[:3]
 
         response = {
             "video_id": vid,
@@ -352,11 +350,21 @@ class CommentLensAnalyzer:
             "overall_mood": overall_mood,
             "counts": counts,
             "percentages": percentages,
+            "avg_comment_length": round(total_chars / total, 1),
+            "avg_word_count": round(total_words / total, 1),
+            "avg_likes": round(total_likes / total, 1),
+            "total_likes": total_likes,
             "top_positive": top_positive,
             "top_negative": top_negative,
-            "top_keywords": extract_top_keywords(scored, limit=8),
+            "all_comments": scored,
+            "top_keywords": extract_top_keywords(scored, limit=24),
             "timeline": build_timeline(scored),
-            "timing_ms": {"youtube": yt_ms, "inference": inf_ms},
+            "timing_ms": {
+                "youtube_ms": round((t_yt - t0) * 1000, 1),
+                "inference_ms": round((t_inf - t_yt) * 1000, 1),
+                "total_ms": round((t_inf - t0) * 1000, 1),
+            },
         }
+
         self.cache[cache_key] = response
         return response

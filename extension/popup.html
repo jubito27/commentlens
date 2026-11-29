@@ -13,321 +13,388 @@
         <img src="icon.svg" alt="CommentLens" class="logo" />
         <div>
           <h1>CommentLens</h1>
-          <p class="subtitle">YouTube Sentiment Dashboard</p>
+          <p class="subtitle">YouTube Comments & Video AI</p>
         </div>
       </div>
       <span id="video-badge" class="badge badge-muted">Checking tab…</span>
     </header>
 
-    <!-- Top Level Switcher: Comments | Video -->
+    <!-- TOP SWITCHER: Comments | Video AI -->
     <nav class="mode-bar" aria-label="Workspace Switcher">
       <button class="mode-btn active" data-mode="comments" type="button">Comments</button>
       <button class="mode-btn" data-mode="video" type="button">Video AI</button>
     </nav>
 
-    <!-- EXISTING COMMENTS WORKSPACE (Wrap your existing controls, status-box, and results here) -->
+    <!-- =========================================================
+         WORKSPACE 1: COMMENTS ANALYTICS
+         ========================================================= -->
     <div id="mode-comments" class="mode-panel active">
       <section class="controls">
-      <div class="select-group">
-        <label for="max-comments">Scope</label>
-        <select id="max-comments">
-          <option value="50">Top 50</option>
-          <option value="100" selected>Top 100</option>
-          <option value="150">Top 150</option>
-          <option value="200">Top 200</option>
-        </select>
-      </div>
-      <button id="analyze-btn" class="btn-primary" disabled>Analyse</button>
-      <button id="refresh-btn" class="btn-icon" title="Force fresh analysis (bypass cache)" hidden>↻</button>
-    </section>
-
-    <div id="status-box" class="status-box hidden">
-      <div id="spinner" class="spinner hidden"></div>
-      <p id="status-text"></p>
-    </div>
-
-    <main id="results" class="results hidden">
-      <!-- 3 Tabs -->
-      <nav class="tabs">
-        <button class="tab-btn active" data-tab="charts">Overview</button>
-        <button class="tab-btn" data-tab="trends">Trends</button>
-        <button class="tab-btn" data-tab="comments">Comments</button>
-      </nav>
-
-      <!-- TAB 1: OVERVIEW -->
-      <div id="tab-charts" class="tab-panel active">
-        <section class="card gauge-card">
-          <div class="card-top">
-            <span class="card-title">Audience Vibe Meter</span>
-            <div class="meta-pills">
-              <span id="total-comments" class="pill">0 comments</span>
-              <span id="cache-tag" class="pill pill-blue hidden">Cached</span>
-            </div>
-          </div>
-
-          <div class="gauge-wrap">
-            <svg viewBox="0 0 200 116" class="gauge-svg" aria-label="Sentiment Vibe Gauge">
-              <defs>
-                <linearGradient id="vibeGrad" x1="0%" y1="0%" x2="100%" y2="0%">
-                  <stop offset="0%" stop-color="#ef4444" />
-                  <stop offset="50%" stop-color="#f59e0b" />
-                  <stop offset="100%" stop-color="#22c55e" />
-                </linearGradient>
-              </defs>
-              <path d="M 20 100 A 80 80 0 0 1 180 100" class="gauge-bg" />
-              <path id="gauge-fill" d="M 20 100 A 80 80 0 0 1 180 100" class="gauge-fill" stroke="url(#vibeGrad)" />
-              <circle id="gauge-dot" cx="100" cy="20" r="6" class="gauge-dot" />
-            </svg>
-            <div class="gauge-center">
-              <div id="vibe-score" class="vibe-score">50</div>
-              <div id="overall-mood" class="mood-tag">Neutral</div>
-            </div>
-          </div>
-          <div class="gauge-scale">
-            <span>Negative</span>
-            <span>Balanced</span>
-            <span>Positive</span>
-          </div>
-        </section>
-
-        <section class="card">
-          <div class="card-top">
-            <span class="card-title">Sentiment Share</span>
-            <button id="chart-mode-btn" class="pill-btn" type="button">Switch to Pie</button>
-          </div>
-
-          <div class="pie-layout">
-            <div class="pie-stage">
-              <svg id="pie-svg" viewBox="0 0 140 140" class="pie-svg" aria-label="Sentiment Share Chart"></svg>
-              <div id="donut-center" class="donut-center">
-                <span id="donut-main-val" class="donut-val">0%</span>
-                <span id="donut-main-lbl" class="donut-lbl">Mood</span>
-              </div>
-            </div>
-            <ul id="pie-legend" class="pie-legend"></ul>
-          </div>
-        </section>
-
-        <section class="card">
-          <div class="card-top">
-            <span class="card-title">Sentiment Comparison</span>
-            <span class="card-hint">Percentage & Count</span>
-          </div>
-
-          <div class="bar-chart">
-            <div class="grid-lines">
-              <div class="grid-line"><span>100%</span></div>
-              <div class="grid-line"><span>50%</span></div>
-              <div class="grid-line"><span>0%</span></div>
-            </div>
-
-            <div class="bars-area">
-              <div class="vbar-col">
-                <span id="bar-val-pos" class="vbar-val">0%</span>
-                <div class="vbar-track">
-                  <div id="bar-pos" class="vbar-fill vbar-pos"></div>
-                </div>
-                <span class="vbar-name">Positive</span>
-                <span id="bar-cnt-pos" class="vbar-cnt">0</span>
-              </div>
-
-              <div class="vbar-col">
-                <span id="bar-val-neu" class="vbar-val">0%</span>
-                <div class="vbar-track">
-                  <div id="bar-neu" class="vbar-fill vbar-neu"></div>
-                </div>
-                <span class="vbar-name">Neutral</span>
-                <span id="bar-cnt-neu" class="vbar-cnt">0</span>
-              </div>
-
-              <div class="vbar-col">
-                <span id="bar-val-neg" class="vbar-val">0%</span>
-                <div class="vbar-track">
-                  <div id="bar-neg" class="vbar-fill vbar-neg"></div>
-                </div>
-                <span class="vbar-name">Negative</span>
-                <span id="bar-cnt-neg" class="vbar-cnt">0</span>
-              </div>
-            </div>
-          </div>
-        </section>
-      </div>
-
-      <!-- TAB 2: TRENDS (TIMELINE + KEYWORDS) -->
-      <div id="tab-trends" class="tab-panel">
-        <section class="card">
-          <div class="card-top">
-            <span class="card-title">Sentiment Over Time</span>
-            <div class="mini-legend">
-              <span class="ml-item"><i class="ml-dot dot-pos"></i>Pos</span>
-              <span class="ml-item"><i class="ml-dot dot-neu"></i>Neu</span>
-              <span class="ml-item"><i class="ml-dot dot-neg"></i>Neg</span>
-            </div>
-          </div>
-
-          <div id="timeline-readout" class="timeline-readout">
-            Hover over any point to inspect exact sentiment split.
-          </div>
-          <svg id="timeline-svg" viewBox="0 0 360 170" class="timeline-svg" aria-label="Sentiment Over Time Line Chart"></svg>
-          <p id="timeline-empty" class="empty-msg hidden">Not enough timestamp data to draw a timeline.</p>
-        </section>
-
-        <section class="card">
-          <div class="card-top">
-            <span class="card-title">Top Trending Keywords</span>
-            <span class="card-hint">Coloured by mood</span>
-          </div>
-          <ul id="keywords-list" class="keywords-list"></ul>
-          <p id="keywords-empty" class="empty-msg hidden">No recurring keywords detected yet.</p>
-        </section>
-      </div>
-
-      <!-- TAB 3: TOP COMMENTS -->
-      <div id="tab-comments" class="tab-panel">
-        <section class="comments-section">
-          <h2 class="section-title title-pos">Top Positive Comments</h2>
-          <ul id="top-positive-list" class="comment-list"></ul>
-        </section>
-
-        <section class="comments-section">
-          <h2 class="section-title title-neg">Top Negative Comments</h2>
-          <ul id="top-negative-list" class="comment-list"></ul>
-        </section>
-      </div>
-    </main>
-  </div>
-    </div>
-
-    <!-- NEW VIDEO AI WORKSPACE -->
-    <div id="mode-video" class="mode-panel">
-      <section class="vid-controls">
-        <button id="vid-run-btn" class="btn-primary vid-run-btn" type="button" disabled>
-          Summarize Video
-        </button>
-        <button id="vid-refresh-btn" class="btn-icon" type="button" title="Regenerate fresh summary & transcript" hidden>↻</button>
+        <div class="select-group">
+          <label for="max-comments">Scope</label>
+          <select id="max-comments">
+            <option value="50">Top 50</option>
+            <option value="100" selected>Top 100</option>
+            <option value="150">Top 150</option>
+            <option value="200">Top 200</option>
+          </select>
+        </div>
+        <button id="analyze-btn" class="btn-primary" type="button" disabled>Analyse</button>
+        <button id="refresh-btn" class="btn-icon" type="button" title="Force fresh analysis (bypass cache)" hidden>↻</button>
       </section>
 
-      <div id="vid-status-box" class="status-box hidden">
-        <div id="vid-spinner" class="spinner hidden"></div>
-        <p id="vid-status-text"></p>
+      <div id="status-box" class="status-box hidden">
+        <div id="spinner" class="spinner hidden"></div>
+        <p id="status-text"></p>
       </div>
 
-      <!-- Shimmer Skeleton Loader -->
-      <div id="vid-skeleton" class="card vid-skeleton hidden">
-        <div class="skel-line skel-short"></div>
-        <div class="skel-line"></div>
-        <div class="skel-line"></div>
-        <div class="skel-line skel-med"></div>
-      </div>
+      <main id="results" class="results hidden">
+        <!-- Comments Sub-Tabs + Export Buttons -->
+        <div class="subbar-row">
+          <nav class="tabs flex-1">
+            <button class="tab-btn active" data-tab="overview" type="button">Overview</button>
+            <button class="tab-btn" data-tab="trends" type="button">Trends</button>
+            <button class="tab-btn" data-tab="comments" type="button">Comments</button>
+          </nav>
+          <div class="export-group">
+            <button id="export-csv-btn" class="pill-btn" type="button" title="Download all comments as CSV">CSV</button>
+            <button id="export-pdf-btn" class="pill-btn pill-accent" type="button" title="Open printable PDF report">PDF</button>
+          </div>
+        </div>
 
-      <main id="vid-workspace" class="vid-workspace hidden">
-        <!-- Video Sub-Tabs: Summary | Transcript | Translate -->
-        <nav class="tabs">
-          <button class="vid-tab-btn tab-btn active" data-vtab="summary" type="button">Summary</button>
-          <button class="vid-tab-btn tab-btn" data-vtab="transcript" type="button">Transcript</button>
-          <button class="vid-tab-btn tab-btn" data-vtab="translate" type="button">Translate</button>
-        </nav>
-
-        <!-- SUB-TAB 1: SUMMARY -->
-        <div id="vtab-summary" class="vid-panel active">
-          <section class="card">
+        <!-- TAB 1: OVERVIEW -->
+        <div id="tab-overview" class="tab-panel active">
+          <!-- Vibe Meter Gauge -->
+          <section class="card gauge-card">
             <div class="card-top">
-              <span class="card-title">AI Video Summary</span>
+              <span class="card-title">Audience Vibe Meter</span>
               <div class="meta-pills">
-                <span id="vid-provider-pill" class="pill pill-blue hidden"></span>
-                <button id="vid-copy-summary" class="pill-btn" type="button">Copy</button>
+                <span id="total-comments" class="pill">0 comments</span>
+                <span id="host-tag" class="pill pill-blue hidden"></span>
+                <span id="cache-tag" class="pill pill-muted hidden">Cached</span>
               </div>
             </div>
 
-            <!-- Quick Translate Bar -->
+            <div class="gauge-wrap">
+              <svg viewBox="0 0 200 116" class="gauge-svg" aria-label="Sentiment Vibe Gauge">
+                <defs>
+                  <linearGradient id="vibeGrad" x1="0%" y1="0%" x2="100%" y2="0%">
+                    <stop offset="0%" stop-color="#ef4444" />
+                    <stop offset="50%" stop-color="#f59e0b" />
+                    <stop offset="100%" stop-color="#22c55e" />
+                  </linearGradient>
+                </defs>
+                <path d="M 20 100 A 80 80 0 0 1 180 100" class="gauge-bg" />
+                <path id="gauge-fill" d="M 20 100 A 80 80 0 0 1 180 100" class="gauge-fill" stroke="url(#vibeGrad)" />
+                <circle id="gauge-dot" cx="100" cy="20" r="6" class="gauge-dot" />
+              </svg>
+              <div class="gauge-center">
+                <div id="vibe-score" class="vibe-score">50</div>
+                <div id="overall-mood" class="mood-tag">Neutral</div>
+              </div>
+            </div>
+            <div class="gauge-scale">
+              <span>Negative</span>
+              <span>Balanced</span>
+              <span>Positive</span>
+            </div>
+          </section>
+
+          <!-- Engagement & Length KPI Cards -->
+          <section class="kpi-grid">
+            <div class="kpi-card">
+              <span class="kpi-label">Avg Length</span>
+              <strong id="kpi-avg-chars" class="kpi-val">—</strong>
+              <span id="kpi-avg-words" class="kpi-sub">0 words</span>
+            </div>
+            <div class="kpi-card">
+              <span class="kpi-label">Avg Likes</span>
+              <strong id="kpi-avg-likes" class="kpi-val">—</strong>
+              <span id="kpi-total-likes" class="kpi-sub">0 total</span>
+            </div>
+            <div class="kpi-card">
+              <span class="kpi-label">Pos / Neg</span>
+              <strong id="kpi-pos-ratio" class="kpi-val">—</strong>
+              <span class="kpi-sub">sentiment ratio</span>
+            </div>
+          </section>
+
+          <!-- AI Comments Summary & Key Themes (On-Demand — 0 AI credits until clicked) -->
+          <section class="card">
+            <div class="card-top">
+              <span class="card-title">AI Comment Summary & Themes</span>
+              <div class="meta-pills">
+                <span id="csum-provider-pill" class="pill pill-blue hidden"></span>
+                <button id="csum-copy-btn" class="pill-btn hidden" type="button">Copy</button>
+                <button id="csum-refresh-btn" class="pill-btn hidden" type="button" title="Regenerate AI summary">↻</button>
+              </div>
+            </div>
+
+            <div id="csum-empty" class="cta-inline">
+              <p class="card-hint">Extract common feedback, suggestions & concerns using AI.</p>
+              <button id="csum-btn" class="btn-secondary" type="button">Generate Comment Summary</button>
+            </div>
+
+            <div id="csum-status" class="status-box hidden">
+              <div id="csum-spinner" class="spinner hidden"></div>
+              <p id="csum-status-text"></p>
+            </div>
+
+            <div id="csum-body" class="md-body hidden"></div>
+          </section>
+
+          <!-- Interactive Donut / Pie Chart -->
+          <section class="card">
+            <div class="card-top">
+              <span class="card-title">Sentiment Share</span>
+              <button id="chart-mode-btn" class="pill-btn" type="button">Switch to Pie</button>
+            </div>
+            <div class="pie-layout">
+              <div class="pie-stage">
+                <svg id="pie-svg" viewBox="0 0 140 140" class="pie-svg"></svg>
+                <div id="donut-center" class="donut-center">
+                  <span id="donut-main-val" class="donut-val">0%</span>
+                  <span id="donut-main-lbl" class="donut-lbl">Mood</span>
+                </div>
+              </div>
+              <ul id="pie-legend" class="pie-legend"></ul>
+            </div>
+          </section>
+
+          <!-- Vertical Gradient Bar Graph -->
+          <section class="card">
+            <div class="card-top">
+              <span class="card-title">Sentiment Comparison</span>
+              <span class="card-hint">Percentage & Count</span>
+            </div>
+            <div class="bar-chart">
+              <div class="grid-lines">
+                <div class="grid-line"><span>100%</span></div>
+                <div class="grid-line"><span>50%</span></div>
+                <div class="grid-line"><span>0%</span></div>
+              </div>
+              <div class="bars-area">
+                <div class="vbar-col">
+                  <span id="bar-val-pos" class="vbar-val">0%</span>
+                  <div class="vbar-track"><div id="bar-pos" class="vbar-fill vbar-pos"></div></div>
+                  <span class="vbar-name">Positive</span>
+                  <span id="bar-cnt-pos" class="vbar-cnt">0</span>
+                </div>
+                <div class="vbar-col">
+                  <span id="bar-val-neu" class="vbar-val">0%</span>
+                  <div class="vbar-track"><div id="bar-neu" class="vbar-fill vbar-neu"></div></div>
+                  <span class="vbar-name">Neutral</span>
+                  <span id="bar-cnt-neu" class="vbar-cnt">0</span>
+                </div>
+                <div class="vbar-col">
+                  <span id="bar-val-neg" class="vbar-val">0%</span>
+                  <div class="vbar-track"><div id="bar-neg" class="vbar-fill vbar-neg"></div></div>
+                  <span class="vbar-name">Negative</span>
+                  <span id="bar-cnt-neg" class="vbar-cnt">0</span>
+                </div>
+              </div>
+            </div>
+          </section>
+        </div>
+
+        <!-- TAB 2: TRENDS & WORD CLOUD -->
+        <div id="tab-trends" class="tab-panel">
+          <!-- Sentiment Over Time Line Chart -->
+          <section class="card">
+            <div class="card-top">
+              <span class="card-title">Sentiment Over Time</span>
+              <span id="timeline-tooltip" class="card-hint">Hover points for details</span>
+            </div>
+            <svg id="timeline-svg" viewBox="0 0 340 150" class="timeline-svg"></svg>
+            <p id="timeline-empty" class="empty-msg hidden">Not enough dated comments for a timeline.</p>
+          </section>
+
+          <!-- Word Cloud & Top Keywords -->
+          <section class="card">
+            <div class="card-top">
+              <span class="card-title">Keywords & Word Cloud</span>
+              <button id="kw-mode-btn" class="pill-btn" type="button">Bar Chart View</button>
+            </div>
+            <p class="card-hint">Click any word to filter matching comments.</p>
+            <div id="wordcloud-box" class="wordcloud-box"></div>
+            <ul id="keywords-list" class="keywords-list hidden"></ul>
+            <p id="keywords-empty" class="empty-msg hidden">No recurring keywords detected.</p>
+          </section>
+        </div>
+
+        <!-- TAB 3: DETAILED SENTIMENT DRILL-DOWN -->
+        <div id="tab-comments" class="tab-panel">
+          <section class="card">
+            <div class="filter-bar" role="group" aria-label="Filter comments by sentiment">
+              <button class="filter-pill active" data-sentiment="All" type="button">All <span id="count-all">0</span></button>
+              <button class="filter-pill fp-pos" data-sentiment="Positive" type="button">Pos <span id="count-pos">0</span></button>
+              <button class="filter-pill fp-neu" data-sentiment="Neutral" type="button">Neu <span id="count-neu">0</span></button>
+              <button class="filter-pill fp-neg" data-sentiment="Negative" type="button">Neg <span id="count-neg">0</span></button>
+            </div>
+
+            <div class="drill-toolbar">
+              <input id="comment-search" type="text" class="search-input" placeholder="Search comments or click a keyword…" />
+              <select id="comment-sort" class="sort-select" aria-label="Sort comments">
+                <option value="confidence">Confidence</option>
+                <option value="likes">Most Liked</option>
+                <option value="newest">Newest</option>
+              </select>
+            </div>
+
+            <div class="drill-meta">
+              <span id="drilldown-count" class="card-hint">Showing 0 comments</span>
+              <button id="clear-filter-btn" class="link-btn hidden" type="button">Clear filter</button>
+            </div>
+
+            <ul id="drilldown-list" class="comment-list drilldown-scroll"></ul>
+          </section>
+        </div>
+      </main>
+    </div>
+
+    <!-- =========================================================
+         WORKSPACE 2: VIDEO AI (All 3 Tabs Independent & Immediately Visible)
+         ========================================================= -->
+    <div id="mode-video" class="mode-panel">
+      <!-- All 3 Actions Visible Immediately — Zero Forced AI Spend -->
+      <nav class="tabs vid-tabs" aria-label="Video AI Sections">
+        <button class="vid-tab-btn tab-btn active" data-vtab="transcript" type="button">
+          Transcript <span id="vid-dot-transcript" class="ready-dot hidden"></span>
+        </button>
+        <button class="vid-tab-btn tab-btn" data-vtab="summary" type="button">
+          Summary <span id="vid-dot-summary" class="ready-dot hidden"></span>
+        </button>
+        <button class="vid-tab-btn tab-btn" data-vtab="translate" type="button">
+          Translate
+        </button>
+      </nav>
+
+      <!-- VIDEO SUB-TAB 1: TRANSCRIPT (FREE · 0 AI CREDITS) -->
+      <div id="vtab-transcript" class="vid-panel active">
+        <section class="card">
+          <div class="card-top">
+            <span class="card-title">Clickable Transcript</span>
+            <div class="meta-pills">
+              <span id="vid-lang-pill" class="pill hidden">—</span>
+              <button id="vid-copy-transcript" class="pill-btn hidden" type="button">Copy</button>
+              <button id="vid-export-tr-btn" class="pill-btn hidden" type="button">.TXT</button>
+              <button id="vid-tr-refresh-btn" class="pill-btn hidden" type="button" title="Reload transcript">↻</button>
+            </div>
+          </div>
+
+          <div id="vid-tr-cta" class="cta-box">
+            <p class="card-hint">Fetch timestamped captions directly — uses <strong>0 AI credits</strong>.</p>
+            <button id="vid-fetch-tr-btn" class="btn-primary" type="button" disabled>Fetch Transcript (Free)</button>
+          </div>
+
+          <div id="vid-tr-load-status" class="status-box hidden">
+            <div id="vid-tr-load-spinner" class="spinner hidden"></div>
+            <p id="vid-tr-load-text"></p>
+          </div>
+
+          <div id="vid-tr-content-wrap" class="hidden">
+            <div class="transcript-toolbar">
+              <input id="vid-transcript-search" type="text" class="search-input" placeholder="Search keyword in transcript…" />
+              <span id="vid-transcript-count" class="card-hint">0 lines</span>
+            </div>
+            <ul id="vid-transcript-list" class="transcript-list"></ul>
+          </div>
+        </section>
+      </div>
+
+      <!-- VIDEO SUB-TAB 2: AI SUMMARY (ON-DEMAND) -->
+      <div id="vtab-summary" class="vid-panel">
+        <section class="card">
+          <div class="card-top">
+            <span class="card-title">AI Video Summary</span>
+            <div class="meta-pills">
+              <span id="vid-provider-pill" class="pill pill-blue hidden"></span>
+              <button id="vid-copy-summary" class="pill-btn hidden" type="button">Copy</button>
+              <button id="vid-sum-refresh-btn" class="pill-btn hidden" type="button" title="Regenerate fresh summary">↻</button>
+            </div>
+          </div>
+
+          <div id="vid-sum-cta" class="cta-box">
+            <p class="card-hint">Generates Core Summary, Key Takeaways & Actionable Insights on demand.</p>
+            <button id="vid-gen-sum-btn" class="btn-primary" type="button" disabled>Generate AI Summary</button>
+          </div>
+
+          <div id="vid-sum-status" class="status-box hidden">
+            <div id="vid-sum-spinner" class="spinner hidden"></div>
+            <p id="vid-sum-status-text"></p>
+          </div>
+
+          <div id="vid-sum-skeleton" class="vid-skeleton hidden">
+            <div class="skel-line skel-short"></div>
+            <div class="skel-line"></div>
+            <div class="skel-line"></div>
+            <div class="skel-line skel-med"></div>
+          </div>
+
+          <div id="vid-sum-content-wrap" class="hidden">
             <div class="quick-lang-bar" role="group" aria-label="Quick translate summary">
               <button class="lang-chip active" data-lang="Original" type="button">Original</button>
               <button class="lang-chip" data-lang="Hinglish" type="button">Hinglish</button>
               <button class="lang-chip" data-lang="Hindi" type="button">Hindi</button>
               <button class="lang-chip" data-lang="English" type="button">English</button>
             </div>
-
             <div id="vid-summary-content" class="md-body"></div>
-          </section>
-        </div>
+          </div>
+        </section>
+      </div>
 
-        <!-- SUB-TAB 2: TRANSCRIPT -->
-        <div id="vtab-transcript" class="vid-panel">
-          <section class="card">
-            <div class="card-top">
-              <span class="card-title">Clickable Transcript</span>
-              <div class="meta-pills">
-                <span id="vid-lang-pill" class="pill">—</span>
-                <button id="vid-copy-transcript" class="pill-btn" type="button">Copy All</button>
-              </div>
+      <!-- VIDEO SUB-TAB 3: TRANSLATE STUDIO (WORKS WITHOUT SUMMARY) -->
+      <div id="vtab-translate" class="vid-panel">
+        <section class="card">
+          <div class="card-top">
+            <span class="card-title">Translate Studio</span>
+            <button id="vid-copy-translated" class="pill-btn hidden" type="button">Copy</button>
+          </div>
+
+          <div class="translate-form">
+            <div class="select-group">
+              <label for="vid-tr-source">Source</label>
+              <select id="vid-tr-source">
+                <option value="transcript" selected>Full Transcript (No Summary Needed)</option>
+                <option value="summary">Video Summary</option>
+              </select>
             </div>
 
-            <div class="transcript-toolbar">
-              <input
-                id="vid-transcript-search"
-                type="text"
-                class="search-input"
-                placeholder="Search keyword in transcript…"
-              />
-              <span id="vid-transcript-count" class="card-hint">0 lines</span>
+            <div class="select-group">
+              <label for="vid-tr-lang">Language</label>
+              <select id="vid-tr-lang">
+                <option value="Hinglish" selected>Hinglish</option>
+                <option value="Hindi">Hindi (हिन्दी)</option>
+                <option value="English">English</option>
+                <option value="Marathi">Marathi</option>
+                <option value="Bengali">Bengali</option>
+                <option value="Tamil">Tamil</option>
+                <option value="Telugu">Telugu</option>
+                <option value="Gujarati">Gujarati</option>
+                <option value="Punjabi">Punjabi</option>
+                <option value="Spanish">Spanish</option>
+                <option value="French">French</option>
+                <option value="Japanese">Japanese</option>
+              </select>
             </div>
+          </div>
 
-            <ul id="vid-transcript-list" class="transcript-list"></ul>
-          </section>
-        </div>
+          <button id="vid-translate-btn" class="btn-primary" type="button" disabled>Translate Now</button>
 
-        <!-- SUB-TAB 3: TRANSLATE STUDIO -->
-        <div id="vtab-translate" class="vid-panel">
-          <section class="card">
-            <div class="card-top">
-              <span class="card-title">Translate Studio</span>
-              <button id="vid-copy-translated" class="pill-btn hidden" type="button">Copy</button>
-            </div>
+          <div id="vid-translate-status" class="status-box hidden">
+            <div id="vid-translate-spinner" class="spinner hidden"></div>
+            <p id="vid-translate-text"></p>
+          </div>
 
-            <div class="translate-form">
-              <div class="select-group">
-                <label for="vid-tr-source">Source</label>
-                <select id="vid-tr-source">
-                  <option value="summary" selected>Video Summary</option>
-                  <option value="transcript">Full Transcript</option>
-                </select>
-              </div>
-
-              <div class="select-group">
-                <label for="vid-tr-lang">Language</label>
-                <select id="vid-tr-lang">
-                  <option value="Hinglish" selected>Hinglish</option>
-                  <option value="Hindi">Hindi (हिन्दी)</option>
-                  <option value="English">English</option>
-                  <option value="Marathi">Marathi</option>
-                  <option value="Bengali">Bengali</option>
-                  <option value="Tamil">Tamil</option>
-                  <option value="Telugu">Telugu</option>
-                  <option value="Gujarati">Gujarati</option>
-                  <option value="Punjabi">Punjabi</option>
-                  <option value="Spanish">Spanish</option>
-                  <option value="French">French</option>
-                  <option value="Japanese">Japanese</option>
-                </select>
-              </div>
-            </div>
-
-            <button id="vid-tr-btn" class="btn-primary" type="button">Translate Now</button>
-
-            <div id="vid-tr-status" class="status-box hidden">
-              <div id="vid-tr-spinner" class="spinner hidden"></div>
-              <p id="vid-tr-status-text"></p>
-            </div>
-
-            <div id="vid-tr-output" class="md-body hidden"></div>
-          </section>
-        </div>
-      </main>
+          <div id="vid-translate-output" class="md-body hidden"></div>
+        </section>
+      </div>
     </div>
+  </div>
 
   <script src="secrets.js"></script>
+  <script src="config.js"></script>
   <script src="popup.js"></script>
   <script src="video.js"></script>
-</body>
 </body>
 </html>

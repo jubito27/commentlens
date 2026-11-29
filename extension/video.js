@@ -1,72 +1,74 @@
 (() => {
   const extApi = typeof browser !== "undefined" ? browser : chrome;
+  const VIDEO_BACKENDS = window.COMMENTLENS_CONFIG?.LLM_PROVIDERS || [];
 
-  // Priority 1: Render | Priority 2: Modal
-  const VIDEO_BACKENDS = [
-    {
-      id: "render",
-      name: "Render",
-      url: "https://commentlens-video.onrender.com"
-    },
-    {
-      id: "modal",
-      name: "Modal",
-      url: "https://chirag-sharma1008cs--commentlens-api-video-api.modal.run"
-    }
-  ];
+  const COOLDOWN_MS = 2 * 60 * 1000;
+  const TR_CACHE_PREFIX = "cl_vid_tr_v2_";
+  const SUM_CACHE_PREFIX = "cl_vid_sum_v2_";
 
-  const COOLDOWN_MS = 2 * 60 * 1000; // 2 min cooldown on backend failure
-  const CACHE_PREFIX = "cl_vid_v1_";
-
-  // DOM References
+  // Top Switcher
   const modeBtns = document.querySelectorAll(".mode-btn");
   const modePanels = {
     comments: document.getElementById("mode-comments"),
     video: document.getElementById("mode-video")
   };
 
-  const runBtn = document.getElementById("vid-run-btn");
-  const refreshBtn = document.getElementById("vid-refresh-btn");
-  const statusBox = document.getElementById("vid-status-box");
-  const spinner = document.getElementById("vid-spinner");
-  const statusText = document.getElementById("vid-status-text");
-  const skeleton = document.getElementById("vid-skeleton");
-  const workspace = document.getElementById("vid-workspace");
-
-  const vTabBtns = document.querySelectorAll(".vid-tab-btn");
+  // Video Sub-Tabs (Always Visible)
+  const vTabBtns = document.querySelectorAll("#mode-video .vid-tab-btn");
   const vPanels = {
-    summary: document.getElementById("vtab-summary"),
     transcript: document.getElementById("vtab-transcript"),
+    summary: document.getElementById("vtab-summary"),
     translate: document.getElementById("vtab-translate")
   };
+  const dotTranscript = document.getElementById("vid-dot-transcript");
+  const dotSummary = document.getElementById("vid-dot-summary");
 
-  const providerPill = document.getElementById("vid-provider-pill");
-  const summaryContent = document.getElementById("vid-summary-content");
-  const copySummaryBtn = document.getElementById("vid-copy-summary");
-  const langChips = document.querySelectorAll(".lang-chip");
-
+  // Transcript Panel DOM
+  const fetchTrBtn = document.getElementById("vid-fetch-tr-btn");
+  const trCta = document.getElementById("vid-tr-cta");
+  const trRefreshBtn = document.getElementById("vid-tr-refresh-btn");
+  const trLoadStatus = document.getElementById("vid-tr-load-status");
+  const trLoadSpinner = document.getElementById("vid-tr-load-spinner");
+  const trLoadText = document.getElementById("vid-tr-load-text");
+  const trContentWrap = document.getElementById("vid-tr-content-wrap");
   const langPill = document.getElementById("vid-lang-pill");
   const copyTranscriptBtn = document.getElementById("vid-copy-transcript");
+  const exportTrBtn = document.getElementById("vid-export-tr-btn");
   const searchInput = document.getElementById("vid-transcript-search");
   const transcriptCount = document.getElementById("vid-transcript-count");
   const transcriptList = document.getElementById("vid-transcript-list");
 
+  // Summary Panel DOM
+  const genSumBtn = document.getElementById("vid-gen-sum-btn");
+  const sumCta = document.getElementById("vid-sum-cta");
+  const sumRefreshBtn = document.getElementById("vid-sum-refresh-btn");
+  const sumStatus = document.getElementById("vid-sum-status");
+  const sumSpinner = document.getElementById("vid-sum-spinner");
+  const sumStatusText = document.getElementById("vid-sum-status-text");
+  const sumSkeleton = document.getElementById("vid-sum-skeleton");
+  const sumContentWrap = document.getElementById("vid-sum-content-wrap");
+  const providerPill = document.getElementById("vid-provider-pill");
+  const copySummaryBtn = document.getElementById("vid-copy-summary");
+  const langChips = document.querySelectorAll(".lang-chip");
+  const summaryContent = document.getElementById("vid-summary-content");
+
+  // Translate Panel DOM
   const trSourceSelect = document.getElementById("vid-tr-source");
   const trLangSelect = document.getElementById("vid-tr-lang");
-  const trBtn = document.getElementById("vid-tr-btn");
-  const trStatusBox = document.getElementById("vid-tr-status");
-  const trSpinner = document.getElementById("vid-tr-spinner");
-  const trStatusText = document.getElementById("vid-tr-status-text");
-  const trOutput = document.getElementById("vid-tr-output");
+  const translateBtn = document.getElementById("vid-translate-btn");
+  const translateStatus = document.getElementById("vid-translate-status");
+  const translateSpinner = document.getElementById("vid-translate-spinner");
+  const translateText = document.getElementById("vid-translate-text");
+  const translateOutput = document.getElementById("vid-translate-output");
   const copyTranslatedBtn = document.getElementById("vid-copy-translated");
 
   // State
   let activeTabId = null;
   let currentVideoId = null;
-  let currentTranscriptData = null; // { full_transcript, segments, language }
+  let currentTranscriptData = null;
   let currentSummaryOriginal = "";
   let currentSummaryDisplayed = "";
-  let summaryTranslations = {}; // { Hinglish: "...", Hindi: "..." }
+  let summaryTranslations = {};
   let lastStudioTranslation = "";
 
   // ---------------------------------------------------------
@@ -85,233 +87,95 @@
     return null;
   }
 
-  function setStatus(msg, { loading = false, isError = false } = {}) {
-    statusBox.classList.remove("hidden", "error");
-    if (isError) statusBox.classList.add("error");
-    spinner.classList.toggle("hidden", !loading);
-    statusText.textContent = msg;
+  function showBoxStatus(box, spin, textEl, msg, { loading = false, isError = false } = {}) {
+    box.classList.remove("hidden", "error");
+    if (isError) box.classList.add("error");
+    spin.classList.toggle("hidden", !loading);
+    textEl.textContent = msg;
   }
 
-  function hideStatus() {
-    statusBox.classList.add("hidden");
-    spinner.classList.add("hidden");
+  function hideBoxStatus(box, spin) {
+    box.classList.add("hidden");
+    spin.classList.add("hidden");
   }
 
-  function setTranslateStatus(msg, { loading = false, isError = false } = {}) {
-    trStatusBox.classList.remove("hidden", "error");
-    if (isError) trStatusBox.classList.add("error");
-    trSpinner.classList.toggle("hidden", !loading);
-    trStatusText.textContent = msg;
-  }
-
-  function hideTranslateStatus() {
-    trStatusBox.classList.add("hidden");
-    trSpinner.classList.add("hidden");
+  function renderMd(container, text) {
+    if (typeof window.CommentLensMD === "function") {
+      window.CommentLensMD(container, text);
+    } else {
+      container.textContent = text || "";
+    }
   }
 
   async function copyWithFeedback(text, btn) {
     if (!text) return;
-    try {
-      await navigator.clipboard.writeText(text);
-      const old = btn.textContent;
-      btn.textContent = "Copied ✓";
-      setTimeout(() => { btn.textContent = old; }, 1400);
-    } catch (_) {
-      btn.textContent = "Failed";
-      setTimeout(() => { btn.textContent = "Copy"; }, 1400);
-    }
+    await navigator.clipboard.writeText(text);
+    const old = btn.textContent;
+    btn.textContent = "Copied ✓";
+    setTimeout(() => { btn.textContent = old; }, 1300);
   }
 
   // ---------------------------------------------------------
-  // Safe Markdown -> DOM Renderer (Zero innerHTML / AMO safe)
+  // Backend Failover (Render -> Modal)
   // ---------------------------------------------------------
-  function appendInlineFormatted(parent, text) {
-    const tokenRegex = /(\*\*[^*]+\*\*|`[^`]+`)/g;
-    const parts = text.split(tokenRegex);
-    for (const part of parts) {
-      if (!part) continue;
-      if (part.startsWith("**") && part.endsWith("**") && part.length > 4) {
-        const strong = document.createElement("strong");
-        strong.textContent = part.slice(2, -2);
-        parent.appendChild(strong);
-      } else if (part.startsWith("`") && part.endsWith("`") && part.length > 2) {
-        const code = document.createElement("code");
-        code.className = "md-code";
-        code.textContent = part.slice(1, -1);
-        parent.appendChild(code);
-      } else {
-        parent.appendChild(document.createTextNode(part));
-      }
-    }
-  }
-
-  function renderMarkdownSafe(container, mdText) {
-    container.replaceChildren();
-    const lines = (mdText || "").replace(/\r\n/g, "\n").split("\n");
-    let currentList = null;
-
-    const flushList = () => {
-      if (currentList) {
-        container.appendChild(currentList);
-        currentList = null;
-      }
-    };
-
-    for (const rawLine of lines) {
-      const line = rawLine.trim();
-      if (!line) {
-        flushList();
-        continue;
-      }
-
-      if (/^#{1,4}\s+/.test(line)) {
-        flushList();
-        const h = document.createElement("div");
-        h.className = "md-h";
-        appendInlineFormatted(h, line.replace(/^#{1,4}\s+/, ""));
-        container.appendChild(h);
-        continue;
-      }
-
-      if (/^[-*•]\s+/.test(line)) {
-        if (!currentList || currentList.tagName !== "UL") {
-          flushList();
-          currentList = document.createElement("ul");
-          currentList.className = "md-list";
-        }
-        const li = document.createElement("li");
-        appendInlineFormatted(li, line.replace(/^[-*•]\s+/, ""));
-        currentList.appendChild(li);
-        continue;
-      }
-
-      if (/^\d+\.\s+/.test(line)) {
-        if (!currentList || currentList.tagName !== "OL") {
-          flushList();
-          currentList = document.createElement("ol");
-          currentList.className = "md-list";
-        }
-        const li = document.createElement("li");
-        appendInlineFormatted(li, line.replace(/^\d+\.\s+/, ""));
-        currentList.appendChild(li);
-        continue;
-      }
-
-      flushList();
-      const p = document.createElement("p");
-      p.className = "md-p";
-      appendInlineFormatted(p, line);
-      container.appendChild(p);
-    }
-
-    flushList();
-  }
-
-  // ---------------------------------------------------------
-  // Failover API Caller (Render -> Modal with Timeout & Cooldown)
-  // ---------------------------------------------------------
-  function getConfiguredBackends() {
-    return VIDEO_BACKENDS.filter((b) => b.url && !b.url.includes("PASTE_"));
-  }
-
   async function callVideoApi(path, payload, onSwitching) {
-    const backends = getConfiguredBackends();
+    const backends = VIDEO_BACKENDS.filter((b) => b.url && !b.url.includes("PASTE_"));
     if (!backends.length) {
-      throw new Error("Paste your Render URL in extension/video.js (VIDEO_BACKENDS) first.");
+      throw new Error("Paste your Render URL in extension/config.js first.");
     }
 
     const cdKey = "cl_vid_cooldowns";
     const stored = await extApi.storage.local.get(cdKey);
     const cooldowns = stored[cdKey] || {};
     const now = Date.now();
-
-    // Order: non-cooled backends first, cooled backends last as emergency fallback
-    const ready = backends.filter((b) => !(cooldowns[b.id] && now < cooldowns[b.id]));
-    const cooled = backends.filter((b) => cooldowns[b.id] && now < cooldowns[b.id]);
-    const ordered = [...ready, ...cooled];
+    const ordered = [
+      ...backends.filter((b) => !(cooldowns[b.id] && now < cooldowns[b.id])),
+      ...backends.filter((b) => cooldowns[b.id] && now < cooldowns[b.id])
+    ];
 
     const timeoutMs = ordered.length === 1 ? 55000 : 35000;
     const errors = [];
 
     for (let i = 0; i < ordered.length; i++) {
-      const backend = ordered[i];
-      const baseUrl = backend.url.replace(/\/+$/, "");
-
-      if (i > 0 && typeof onSwitching === "function") {
-        onSwitching(backend.name);
-      }
+      const b = ordered[i];
+      if (i > 0 && typeof onSwitching === "function") onSwitching(b.name);
 
       const controller = new AbortController();
       const timer = setTimeout(() => controller.abort(), timeoutMs);
-
       try {
-        const resp = await fetch(`${baseUrl}${path}`, {
+        const resp = await fetch(`${b.url.replace(/\/+$/, "")}${path}`, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify(payload),
           signal: controller.signal
         });
         clearTimeout(timer);
-
         const data = await resp.json().catch(() => ({}));
         if (!resp.ok || data.error || data.detail) {
           throw new Error(data.detail || data.error || `HTTP ${resp.status}`);
         }
-
-        // Clear cooldown on success
-        if (cooldowns[backend.id]) {
-          delete cooldowns[backend.id];
+        if (cooldowns[b.id]) {
+          delete cooldowns[b.id];
           await extApi.storage.local.set({ [cdKey]: cooldowns });
         }
-
-        return { data, hostName: backend.name };
+        return { data, hostName: b.name };
       } catch (err) {
         clearTimeout(timer);
-        const msg = err.name === "AbortError" ? "Timed out" : (err.message || "Network error");
-        errors.push(`${backend.name}: ${msg}`);
-        cooldowns[backend.id] = Date.now() + COOLDOWN_MS;
+        errors.push(`${b.name}: ${err.name === "AbortError" ? "Timed out" : err.message}`);
+        cooldowns[b.id] = Date.now() + COOLDOWN_MS;
         await extApi.storage.local.set({ [cdKey]: cooldowns });
       }
     }
-
     throw new Error(`Video backends failed (${errors.join(" | ")})`);
   }
 
   // ---------------------------------------------------------
-  // Transcript Extraction (Browser IP first -> Backend fallback)
+  // 1. TRANSCRIPT PIPELINE (0 AI Credits)
   // ---------------------------------------------------------
-  async function getTranscriptSmart(videoId) {
-    // 1. Try content.js inside the open YouTube tab (bypasses cloud IP blocks)
-    if (activeTabId !== null) {
-      try {
-        const res = await extApi.tabs.sendMessage(activeTabId, {
-          action: "GET_TRANSCRIPT",
-          videoId
-        });
-        if (res && res.success && res.full_transcript) {
-          return res;
-        }
-      } catch (_) {
-        // Tab might need refresh or is not yet injected; fall back to backend
-      }
-    }
-
-    // 2. Fallback to Render -> Modal /api/transcript
-    setStatus("Fetching transcript via server…", { loading: true });
-    const { data } = await callVideoApi("/api/transcript", { url: videoId }, (nextHost) => {
-      setStatus(`Switching transcript fetch to ${nextHost}…`, { loading: true });
-    });
-    return data;
-  }
-
-  // ---------------------------------------------------------
-  // Rendering
-  // ---------------------------------------------------------
-  function renderTranscript(filterText = "") {
+  function renderTranscriptSegments(filterText = "") {
     transcriptList.replaceChildren();
     const segments = currentTranscriptData?.segments || [];
     const q = filterText.trim().toLowerCase();
-
     const filtered = q
       ? segments.filter((s) => s.text.toLowerCase().includes(q) || s.timestamp.includes(q))
       : segments;
@@ -323,7 +187,7 @@
     if (!filtered.length) {
       const li = document.createElement("li");
       li.className = "empty-msg";
-      li.textContent = q ? "No matching transcript lines found." : "Transcript unavailable.";
+      li.textContent = q ? "No matching lines." : "No timestamped segments available.";
       transcriptList.appendChild(li);
       return;
     }
@@ -340,10 +204,7 @@
       tsBtn.title = `Jump video to ${seg.timestamp}`;
       tsBtn.addEventListener("click", () => {
         if (activeTabId !== null) {
-          extApi.tabs.sendMessage(activeTabId, {
-            action: "SEEK_VIDEO",
-            seconds: seg.start
-          }).catch(() => {});
+          extApi.tabs.sendMessage(activeTabId, { action: "SEEK_VIDEO", seconds: seg.start }).catch(() => {});
         }
       });
 
@@ -351,179 +212,233 @@
       txt.className = "tr-text";
       txt.textContent = seg.text;
 
-      li.appendChild(tsBtn);
-      li.appendChild(txt);
+      li.append(tsBtn, txt);
       frag.appendChild(li);
     }
     transcriptList.appendChild(frag);
   }
 
-  function renderSummary(text, hostLabel) {
-    currentSummaryDisplayed = text;
-    renderMarkdownSafe(summaryContent, text);
-    if (hostLabel) {
-      providerPill.textContent = hostLabel;
-      providerPill.classList.remove("hidden");
+  function showTranscriptUi(data) {
+    currentTranscriptData = data;
+    hideBoxStatus(trLoadStatus, trLoadSpinner);
+    trCta.classList.add("hidden");
+    trContentWrap.classList.remove("hidden");
+    langPill.textContent = (data.language || "auto").toUpperCase();
+    langPill.classList.remove("hidden");
+    copyTranscriptBtn.classList.remove("hidden");
+    exportTrBtn.classList.remove("hidden");
+    trRefreshBtn.classList.remove("hidden");
+    dotTranscript.classList.remove("hidden");
+    renderTranscriptSegments(searchInput.value);
+  }
+
+  async function ensureTranscript({ forceRefresh = false, statusCb = null } = {}) {
+    if (!currentVideoId) throw new Error("Open a YouTube video first.");
+    const cacheKey = `${TR_CACHE_PREFIX}${currentVideoId}`;
+
+    if (!forceRefresh) {
+      if (currentTranscriptData?.full_transcript) return currentTranscriptData;
+      const stored = await extApi.storage.local.get(cacheKey);
+      if (stored?.[cacheKey]?.full_transcript) {
+        showTranscriptUi(stored[cacheKey]);
+        return stored[cacheKey];
+      }
+    }
+
+    if (statusCb) statusCb("Extracting transcript from YouTube tab…");
+    if (activeTabId !== null) {
+      try {
+        const res = await extApi.tabs.sendMessage(activeTabId, {
+          action: "GET_TRANSCRIPT",
+          videoId: currentVideoId
+        });
+        if (res?.success && res.full_transcript) {
+          await extApi.storage.local.set({ [cacheKey]: res });
+          showTranscriptUi(res);
+          return res;
+        }
+      } catch (_) {
+        // Tab not yet refreshed; fallback to backend
+      }
+    }
+
+    if (statusCb) statusCb("Fetching transcript via server…");
+    const { data } = await callVideoApi("/api/transcript", { url: currentVideoId }, (host) => {
+      if (statusCb) statusCb(`Switching transcript fetch to ${host}…`);
+    });
+    await extApi.storage.local.set({ [cacheKey]: data });
+    showTranscriptUi(data);
+    return data;
+  }
+
+  async function handleFetchTranscriptClick(forceRefresh = false) {
+    fetchTrBtn.disabled = true;
+    showBoxStatus(trLoadStatus, trLoadSpinner, trLoadText, "Extracting transcript (0 AI credits)…", { loading: true });
+    try {
+      await ensureTranscript({
+        forceRefresh,
+        statusCb: (m) => showBoxStatus(trLoadStatus, trLoadSpinner, trLoadText, m, { loading: true })
+      });
+    } catch (err) {
+      showBoxStatus(trLoadStatus, trLoadSpinner, trLoadText, err.message || "Transcript unavailable.", { isError: true });
+    } finally {
+      fetchTrBtn.disabled = false;
     }
   }
 
-  function showWorkspace(transcriptData, summaryData, fromCache = false) {
-    hideStatus();
-    skeleton.classList.add("hidden");
-    workspace.classList.remove("hidden");
-    refreshBtn.hidden = false;
+  // ---------------------------------------------------------
+  // 2. SUMMARY PIPELINE (Independent & On-Demand)
+  // ---------------------------------------------------------
+  function showSummaryUi(summaryObj, fromCache = false) {
+    currentSummaryOriginal = summaryObj.summary || "";
+    currentSummaryDisplayed = currentSummaryOriginal;
+    summaryTranslations = summaryObj.translations || {};
 
-    currentTranscriptData = transcriptData;
-    currentSummaryOriginal = summaryData.summary || "";
-    summaryTranslations = summaryData.translations || {};
+    hideBoxStatus(sumStatus, sumSpinner);
+    sumSkeleton.classList.add("hidden");
+    sumCta.classList.add("hidden");
+    sumContentWrap.classList.remove("hidden");
+    copySummaryBtn.classList.remove("hidden");
+    sumRefreshBtn.classList.remove("hidden");
+    dotSummary.classList.remove("hidden");
 
-    langPill.textContent = (transcriptData.language || "auto").toUpperCase();
-    renderTranscript(searchInput.value);
+    const llmTag = summaryObj.llm_provider ? ` • ${summaryObj.llm_provider}` : "";
+    providerPill.textContent = fromCache ? `Cached${llmTag}` : `Via ${summaryObj.hostName || "API"}${llmTag}`;
+    providerPill.classList.remove("hidden");
 
-    // Reset quick-lang chips to Original
     langChips.forEach((c) => c.classList.toggle("active", c.dataset.lang === "Original"));
-
-    const llmName = summaryData.llm_provider ? ` • ${summaryData.llm_provider}` : "";
-    const hostLabel = fromCache
-      ? `Cached${llmName}`
-      : `Via ${summaryData.hostName || "API"}${llmName}`;
-    renderSummary(currentSummaryOriginal, hostLabel);
+    renderMd(summaryContent, currentSummaryOriginal);
   }
 
-  // ---------------------------------------------------------
-  // Core Actions
-  // ---------------------------------------------------------
-  async function runVideoPipeline(forceRefresh = false) {
+  async function handleGenerateSummaryClick(forceRefresh = false) {
     if (!currentVideoId) return;
-    const cacheKey = `${CACHE_PREFIX}${currentVideoId}`;
+    const cacheKey = `${SUM_CACHE_PREFIX}${currentVideoId}`;
 
     if (!forceRefresh) {
       const stored = await extApi.storage.local.get(cacheKey);
-      if (stored && stored[cacheKey]) {
-        const cached = stored[cacheKey];
-        showWorkspace(cached.transcript, cached.summary, true);
+      if (stored?.[cacheKey]?.summary) {
+        showSummaryUi(stored[cacheKey], true);
         return;
       }
     }
 
-    runBtn.disabled = true;
-    refreshBtn.hidden = true;
-    workspace.classList.add("hidden");
-    skeleton.classList.remove("hidden");
-    setStatus("Extracting video transcript…", { loading: true });
+    genSumBtn.disabled = true;
+    sumCta.classList.add("hidden");
+    sumContentWrap.classList.add("hidden");
+    sumSkeleton.classList.remove("hidden");
+    showBoxStatus(sumStatus, sumSpinner, sumStatusText, "Preparing transcript…", { loading: true });
 
     try {
-      const transcriptData = await getTranscriptSmart(currentVideoId);
+      const transcriptData = await ensureTranscript({
+        forceRefresh: false,
+        statusCb: (m) => showBoxStatus(sumStatus, sumSpinner, sumStatusText, m, { loading: true })
+      });
 
-      setStatus("Generating structured AI summary…", { loading: true });
-      const { data: summaryRes, hostName } = await callVideoApi(
+      showBoxStatus(sumStatus, sumSpinner, sumStatusText, "Generating structured AI summary…", { loading: true });
+      const { data: sumRes, hostName } = await callVideoApi(
         "/api/summarize",
-        {
-          url: currentVideoId,
-          transcript: transcriptData.full_transcript
-        },
-        (nextHost) => setStatus(`Render busy — switching to ${nextHost}…`, { loading: true })
+        { url: currentVideoId, transcript: transcriptData.full_transcript },
+        (nextHost) => showBoxStatus(sumStatus, sumSpinner, sumStatusText, `Switching to ${nextHost}…`, { loading: true })
       );
 
       const summaryObj = {
-        summary: summaryRes.summary,
-        llm_provider: summaryRes.llm_provider || "",
+        summary: sumRes.summary,
+        llm_provider: sumRes.llm_provider || "",
         hostName,
         translations: {}
       };
-
-      await extApi.storage.local.set({
-        [cacheKey]: {
-          transcript: transcriptData,
-          summary: summaryObj,
-          savedAt: Date.now()
-        }
-      });
-
-      showWorkspace(transcriptData, summaryObj, false);
+      await extApi.storage.local.set({ [cacheKey]: summaryObj });
+      showSummaryUi(summaryObj, false);
     } catch (err) {
-      skeleton.classList.add("hidden");
-      setStatus(err.message || "Could not summarize this video.", { isError: true });
+      sumSkeleton.classList.add("hidden");
+      sumCta.classList.remove("hidden");
+      showBoxStatus(sumStatus, sumSpinner, sumStatusText, err.message || "Summary generation failed.", { isError: true });
     } finally {
-      runBtn.disabled = false;
+      genSumBtn.disabled = false;
     }
   }
 
   async function handleQuickSummaryTranslate(targetLang) {
     if (!currentSummaryOriginal) return;
-
     langChips.forEach((c) => c.classList.toggle("active", c.dataset.lang === targetLang));
 
     if (targetLang === "Original") {
-      renderSummary(currentSummaryOriginal);
+      currentSummaryDisplayed = currentSummaryOriginal;
+      renderMd(summaryContent, currentSummaryOriginal);
       return;
     }
-
     if (summaryTranslations[targetLang]) {
-      renderSummary(summaryTranslations[targetLang]);
+      currentSummaryDisplayed = summaryTranslations[targetLang];
+      renderMd(summaryContent, summaryTranslations[targetLang]);
       return;
     }
 
-    setStatus(`Translating summary into ${targetLang}…`, { loading: true });
+    showBoxStatus(sumStatus, sumSpinner, sumStatusText, `Translating summary to ${targetLang}…`, { loading: true });
     try {
       const { data, hostName } = await callVideoApi(
         "/api/translate",
         { text: currentSummaryOriginal, target_language: targetLang },
-        (nextHost) => setStatus(`Switching translation to ${nextHost}…`, { loading: true })
+        (host) => showBoxStatus(sumStatus, sumSpinner, sumStatusText, `Switching to ${host}…`, { loading: true })
       );
-
-      hideStatus();
+      hideBoxStatus(sumStatus, sumSpinner);
       summaryTranslations[targetLang] = data.translated_text;
+      currentSummaryDisplayed = data.translated_text;
+      renderMd(summaryContent, data.translated_text);
 
-      // Persist translation into cache
-      const cacheKey = `${CACHE_PREFIX}${currentVideoId}`;
+      const cacheKey = `${SUM_CACHE_PREFIX}${currentVideoId}`;
       const stored = await extApi.storage.local.get(cacheKey);
-      if (stored && stored[cacheKey]) {
-        stored[cacheKey].summary.translations = summaryTranslations;
+      if (stored?.[cacheKey]) {
+        stored[cacheKey].translations = summaryTranslations;
         await extApi.storage.local.set({ [cacheKey]: stored[cacheKey] });
       }
-
-      const llmTag = data.llm_provider ? ` • ${data.llm_provider}` : "";
-      renderSummary(data.translated_text, `Via ${hostName}${llmTag}`);
+      providerPill.textContent = `Via ${hostName}${data.llm_provider ? " • " + data.llm_provider : ""}`;
     } catch (err) {
-      setStatus(err.message || "Translation failed.", { isError: true });
+      showBoxStatus(sumStatus, sumSpinner, sumStatusText, err.message || "Translation failed.", { isError: true });
     }
   }
 
+  // ---------------------------------------------------------
+  // 3. TRANSLATE STUDIO (Independent — Works Without Summary)
+  // ---------------------------------------------------------
   async function handleStudioTranslate() {
     const sourceType = trSourceSelect.value;
     const targetLang = trLangSelect.value;
-    const sourceText =
-      sourceType === "summary"
-        ? currentSummaryOriginal
-        : (currentTranscriptData?.full_transcript || "");
 
-    if (!sourceText) {
-      setTranslateStatus("Generate the video summary/transcript first.", { isError: true });
-      return;
-    }
-
-    trBtn.disabled = true;
+    translateBtn.disabled = true;
     copyTranslatedBtn.classList.add("hidden");
-    trOutput.classList.add("hidden");
-    setTranslateStatus(`Translating ${sourceType} into ${targetLang}…`, { loading: true });
+    translateOutput.classList.add("hidden");
 
     try {
+      let sourceText = "";
+      if (sourceType === "summary") {
+        if (!currentSummaryOriginal) {
+          throw new Error("Summary not generated yet. Either switch Source to 'Full Transcript' or generate Summary first.");
+        }
+        sourceText = currentSummaryOriginal;
+      } else {
+        showBoxStatus(translateStatus, translateSpinner, translateText, "Fetching transcript (0 AI credits)…", { loading: true });
+        const trData = await ensureTranscript({
+          statusCb: (m) => showBoxStatus(translateStatus, translateSpinner, translateText, m, { loading: true })
+        });
+        sourceText = trData.full_transcript;
+      }
+
+      showBoxStatus(translateStatus, translateSpinner, translateText, `Translating ${sourceType} into ${targetLang}…`, { loading: true });
       const { data } = await callVideoApi(
         "/api/translate",
         { text: sourceText, target_language: targetLang },
-        (nextHost) => setTranslateStatus(`Switching translation to ${nextHost}…`, { loading: true })
+        (host) => showBoxStatus(translateStatus, translateSpinner, translateText, `Switching to ${host}…`, { loading: true })
       );
 
-      hideTranslateStatus();
+      hideBoxStatus(translateStatus, translateSpinner);
       lastStudioTranslation = data.translated_text || "";
-      renderMarkdownSafe(trOutput, lastStudioTranslation);
-      trOutput.classList.remove("hidden");
+      renderMd(translateOutput, lastStudioTranslation);
+      translateOutput.classList.remove("hidden");
       copyTranslatedBtn.classList.remove("hidden");
     } catch (err) {
-      setTranslateStatus(err.message || "Translation failed.", { isError: true });
+      showBoxStatus(translateStatus, translateSpinner, translateText, err.message || "Translation failed.", { isError: true });
     } finally {
-      trBtn.disabled = false;
+      translateBtn.disabled = false;
     }
   }
 
@@ -531,20 +446,11 @@
   // Event Wiring & Init
   // ---------------------------------------------------------
   modeBtns.forEach((btn) => {
-    btn.addEventListener("click", async () => {
+    btn.addEventListener("click", () => {
       const mode = btn.dataset.mode;
       modeBtns.forEach((b) => b.classList.toggle("active", b === btn));
       modePanels.comments.classList.toggle("active", mode === "comments");
       modePanels.video.classList.toggle("active", mode === "video");
-
-      // Auto-load cached video summary when user switches to Video AI tab
-      if (mode === "video" && currentVideoId && !currentSummaryOriginal) {
-        const cacheKey = `${CACHE_PREFIX}${currentVideoId}`;
-        const stored = await extApi.storage.local.get(cacheKey);
-        if (stored && stored[cacheKey]) {
-          showWorkspace(stored[cacheKey].transcript, stored[cacheKey].summary, true);
-        }
-      }
     });
   });
 
@@ -552,43 +458,60 @@
     btn.addEventListener("click", () => {
       const target = btn.dataset.vtab;
       vTabBtns.forEach((b) => b.classList.toggle("active", b === btn));
-      Object.entries(vPanels).forEach(([key, panel]) => {
-        panel.classList.toggle("active", key === target);
-      });
+      Object.entries(vPanels).forEach(([k, p]) => p.classList.toggle("active", k === target));
     });
   });
 
-  runBtn.addEventListener("click", () => runVideoPipeline(false));
-  refreshBtn.addEventListener("click", () => runVideoPipeline(true));
-  copySummaryBtn.addEventListener("click", () => copyWithFeedback(currentSummaryDisplayed, copySummaryBtn));
+  fetchTrBtn.addEventListener("click", () => handleFetchTranscriptClick(false));
+  trRefreshBtn.addEventListener("click", () => handleFetchTranscriptClick(true));
   copyTranscriptBtn.addEventListener("click", () =>
     copyWithFeedback(currentTranscriptData?.full_transcript || "", copyTranscriptBtn)
   );
-  copyTranslatedBtn.addEventListener("click", () =>
-    copyWithFeedback(lastStudioTranslation, copyTranslatedBtn)
-  );
-  searchInput.addEventListener("input", () => renderTranscript(searchInput.value));
-  langChips.forEach((chip) => {
-    chip.addEventListener("click", () => handleQuickSummaryTranslate(chip.dataset.lang));
+  exportTrBtn.addEventListener("click", () => {
+    if (!currentTranscriptData?.segments?.length) return;
+    const text = currentTranscriptData.segments.map((s) => `[${s.timestamp}] ${s.text}`).join("\n");
+    const blob = new Blob([text], { type: "text/plain;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `transcript_${currentVideoId || "video"}.txt`;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
   });
-  trBtn.addEventListener("click", handleStudioTranslate);
+  searchInput.addEventListener("input", () => renderTranscriptSegments(searchInput.value));
 
-  async function initVideoTab() {
+  genSumBtn.addEventListener("click", () => handleGenerateSummaryClick(false));
+  sumRefreshBtn.addEventListener("click", () => handleGenerateSummaryClick(true));
+  copySummaryBtn.addEventListener("click", () => copyWithFeedback(currentSummaryDisplayed, copySummaryBtn));
+  langChips.forEach((c) => c.addEventListener("click", () => handleQuickSummaryTranslate(c.dataset.lang)));
+
+  translateBtn.addEventListener("click", handleStudioTranslate);
+  copyTranslatedBtn.addEventListener("click", () => copyWithFeedback(lastStudioTranslation, copyTranslatedBtn));
+
+  async function initVideo() {
     try {
       const tabs = await extApi.tabs.query({ active: true, currentWindow: true });
-      const activeTab = tabs[0];
-      activeTabId = activeTab?.id ?? null;
-      currentVideoId = extractVideoId(activeTab?.url);
+      activeTabId = tabs[0]?.id ?? null;
+      currentVideoId = extractVideoId(tabs[0]?.url);
+      if (!currentVideoId) return;
 
-      if (!currentVideoId) {
-        setStatus("Open any YouTube video or Short to summarize its transcript.");
-        return;
+      fetchTrBtn.disabled = false;
+      genSumBtn.disabled = false;
+      translateBtn.disabled = false;
+
+      // Auto-restore cached items independently (Zero API calls)
+      const [trStored, sumStored] = await Promise.all([
+        extApi.storage.local.get(`${TR_CACHE_PREFIX}${currentVideoId}`),
+        extApi.storage.local.get(`${SUM_CACHE_PREFIX}${currentVideoId}`)
+      ]);
+      if (trStored?.[`${TR_CACHE_PREFIX}${currentVideoId}`]) {
+        showTranscriptUi(trStored[`${TR_CACHE_PREFIX}${currentVideoId}`]);
       }
-      runBtn.disabled = false;
-    } catch (_) {
-      setStatus("Could not read active tab.", { isError: true });
-    }
+      if (sumStored?.[`${SUM_CACHE_PREFIX}${currentVideoId}`]) {
+        showSummaryUi(sumStored[`${SUM_CACHE_PREFIX}${currentVideoId}`], true);
+      }
+    } catch (_) {}
   }
 
-  initVideoTab();
+  initVideo();
 })();

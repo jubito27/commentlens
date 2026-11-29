@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>CommentLens — Sentiment Report</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; color: #0f172a; background: #f8fafc; padding: 28px; }
+    .sheet { max-width: 820px; margin: 0 auto; background: #ffffff; border: 1px solid #e2e8f0; border-radius: 12px; padding: 28px; }
+    .top { display: flex; justify-content: space-between; align-items: flex-start; border-bottom: 2px solid #e2e8f0; padding-bottom: 14px; margin-bottom: 20px; }
+    h1 { font-size: 22px; color: #1e3a8a; }
+    .meta { font-size: 12px; color: #475569; margin-top: 4px; }
+    .print-btn { background: #2563eb; color: #fff; border: none; padding: 10px 16px; border-radius: 8px; font-weight: 600; cursor: pointer; }
+    .grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin-bottom: 20px; }
+    .box { background: #f1f5f9; border-radius: 8px; padding: 12px; }
+    .box-lbl { font-size: 11px; color: #64748b; text-transform: uppercase; }
+    .box-val { font-size: 20px; font-weight: 800; margin-top: 4px; }
+    h2 { font-size: 15px; margin: 18px 0 8px; color: #1e293b; border-bottom: 1px solid #e2e8f0; padding-bottom: 4px; }
+    .bar-row { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; font-size: 13px; }
+    .bar-lbl { width: 70px; font-weight: 600; }
+    .bar-track { flex: 1; height: 12px; background: #e2e8f0; border-radius: 999px; overflow: hidden; }
+    .bar-fill { height: 100%; }
+    .pos { background: #16a34a; } .neu { background: #d97706; } .neg { background: #dc2626; }
+    .kw-wrap { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 12px; }
+    .kw { background: #eff6ff; border: 1px solid #bfdbfe; color: #1d4ed8; padding: 3px 9px; border-radius: 999px; font-size: 12px; font-weight: 600; }
+    .ai-box { background: #f8fafc; border: 1px solid #cbd5e1; border-radius: 8px; padding: 12px; font-size: 13px; line-height: 1.55; white-space: pre-wrap; }
+    table { width: 100%; border-collapse: collapse; font-size: 12px; margin-top: 8px; }
+    th, td { border: 1px solid #e2e8f0; padding: 7px 8px; text-align: left; vertical-align: top; }
+    th { background: #f1f5f9; font-weight: 700; }
+    @media print { body { background: #fff; padding: 0; } .sheet { border: none; padding: 0; } .print-btn { display: none; } }
+  </style>
+</head>
+<body>
+  <div class="sheet">
+    <div class="top">
+      <div>
+        <h1>CommentLens — YouTube Analytics Report</h1>
+        <p id="rep-meta" class="meta">Loading report…</p>
+      </div>
+      <button id="print-btn" class="print-btn" type="button">Print / Save as PDF</button>
+    </div>
+
+    <div id="rep-kpis" class="grid"></div>
+    <h2>Sentiment Distribution</h2>
+    <div id="rep-bars"></div>
+
+    <div id="rep-ai-section" style="display:none;">
+      <h2>AI Comment Summary & Key Themes</h2>
+      <div id="rep-ai" class="ai-box"></div>
+    </div>
+
+    <h2>Top Trending Keywords</h2>
+    <div id="rep-keywords" class="kw-wrap"></div>
+
+    <h2>Analyzed Comments</h2>
+    <table>
+      <thead>
+        <tr>
+          <th style="width:12%;">Sentiment</th>
+          <th style="width:10%;">Conf.</th>
+          <th style="width:9%;">Likes</th>
+          <th>Comment</th>
+        </tr>
+      </thead>
+      <tbody id="rep-table"></tbody>
+    </table>
+  </div>
+  <script src="report.js"></script>
+</body>
+</html>
