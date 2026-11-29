@@ -106,3 +106,6 @@ catboost_info
 mlruns
 
 secrets.js
+.env.local
+!web/lib/
+!web/lib/**
