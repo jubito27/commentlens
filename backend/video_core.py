@@ -2,7 +2,6 @@ import json
 import os
 import re
 from typing import Any, Dict, Optional, Tuple
-import redis
 import requests
 from cachetools import TTLCache
 from youtube_transcript_api import (
@@ -19,7 +18,7 @@ SUMMARY_CACHE: TTLCache = TTLCache(maxsize=200, ttl=86400)     # 24 hours
 _redis_client = None
 if os.getenv("REDIS_URL"):
     try:
-        
+        import redis
         _redis_client = redis.from_url(os.getenv("REDIS_URL"), decode_responses=True)
     except Exception:
         _redis_client = None
