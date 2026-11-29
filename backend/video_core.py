@@ -2,7 +2,7 @@ import json
 import os
 import re
 from typing import Any, Dict, Optional, Tuple
-
+import redis
 import requests
 from cachetools import TTLCache
 from youtube_transcript_api import (
@@ -19,7 +19,7 @@ SUMMARY_CACHE: TTLCache = TTLCache(maxsize=200, ttl=86400)     # 24 hours
 _redis_client = None
 if os.getenv("REDIS_URL"):
     try:
-        import redis
+        
         _redis_client = redis.from_url(os.getenv("REDIS_URL"), decode_responses=True)
     except Exception:
         _redis_client = None
@@ -172,7 +172,7 @@ def _call_gemini(system_prompt: str, user_prompt: str, timeout: int = 35) -> str
     if not api_key:
         raise RuntimeError("GEMINI_API_KEY not configured")
 
-    model = os.getenv("GEMINI_MODEL", "gemini-2.5-flash")
+    model = os.getenv("GEMINI_MODEL", "gemini-3.5-flash-lite")
     url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent?key={api_key}"
     body = {
         "system_instruction": {"parts": [{"text": system_prompt}]},
@@ -222,7 +222,7 @@ def _call_openrouter(system_prompt: str, user_prompt: str) -> str:
     api_key = os.getenv("OPENROUTER_API_KEY")
     if not api_key:
         raise RuntimeError("OPENROUTER_API_KEY not configured")
-    model = os.getenv("OPENROUTER_MODEL", "meta-llama/llama-3.3-70b-instruct:free")
+    model = os.getenv("OPENROUTER_MODEL", "openrouter/free")
     return _call_openai_compat(
         url="https://openrouter.ai/api/v1/chat/completions",
         api_key=api_key,
@@ -240,7 +240,7 @@ def _call_xai_grok(system_prompt: str, user_prompt: str) -> str:
     api_key = os.getenv("XAI_API_KEY") or os.getenv("GROK_API_KEY")
     if not api_key:
         raise RuntimeError("XAI_API_KEY/GROK_API_KEY not configured")
-    model = os.getenv("GROK_MODEL", "grok-3-mini")
+    model = os.getenv("GROK_MODEL", "grok-4.1-fast")
     return _call_openai_compat(
         url="https://api.x.ai/v1/chat/completions",
         api_key=api_key,
@@ -254,7 +254,7 @@ def _call_groq(system_prompt: str, user_prompt: str) -> str:
     api_key = os.getenv("GROQ_API_KEY")
     if not api_key:
         raise RuntimeError("GROQ_API_KEY not configured")
-    model = os.getenv("GROQ_MODEL", "llama-3.3-70b-versatile")
+    model = os.getenv("GROQ_MODEL", "openai/gpt-oss-20b")
     return _call_openai_compat(
         url="https://api.groq.com/openai/v1/chat/completions",
         api_key=api_key,

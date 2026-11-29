@@ -112,3 +112,21 @@ def summarize_comments_post(req: SummarizeCommentsRequest):
     if not res.get("success"):
         raise HTTPException(status_code=502, detail=res.get("error"))
     return res
+
+@app.get("/api/llm-debug")
+def llm_debug():
+    from video_core import _call_gemini, _call_openrouter, _call_xai_grok, _call_groq, _call_cohere
+    report = {}
+    for name, fn in [
+        ("gemini", _call_gemini),
+        ("openrouter", _call_openrouter),
+        ("grok", _call_xai_grok),
+        ("groq", _call_groq),
+        ("cohere", _call_cohere),
+    ]:
+        try:
+            out = fn("Reply with OK.", "Say OK")
+            report[name] = {"ok": True, "reply": out[:30]}
+        except Exception as e:
+            report[name] = {"ok": False, "error": str(e)}
+    return report
