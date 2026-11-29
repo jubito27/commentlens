@@ -10,7 +10,9 @@
     "https://*.run.app/*",
     "https://abhishek2775-commentlens-api.hf.space/*",
     "https://www.youtube.com/*",
-    "https://m.youtube.com/*"
+    "https://m.youtube.com/*",
+    "https://*.vercel.app/*",
+    "https://*.netlify.app/*"
   ],
   "content_scripts": [
     {

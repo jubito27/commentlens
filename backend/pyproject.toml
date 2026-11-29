@@ -1,0 +1,14 @@
+[project]
+name = "commentlens-video"
+version = "1.0.0"
+requires-python = ">=3.11"
+dependencies = [
+    "fastapi",
+    "requests",
+    "youtube-transcript-api",
+    "cachetools",
+    "python-dotenv",
+]
+
+[tool.vercel]
+entrypoint = "video_server:app"
