@@ -3,7 +3,7 @@
   "name": "CommentLens",
   "version": "2.0.0",
   "description": "YouTube comment sentiment analytics, AI video summaries, clickable transcripts, and instant translation.",
-  "permissions": ["activeTab", "storage"],
+  "permissions": ["activeTab", "storage", "scripting"],
   "host_permissions": [
     "https://*.onrender.com/*",
     "https://*.modal.run/*",

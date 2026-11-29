@@ -1,4 +1,8 @@
 (() => {
+  // Duplicate injection guard (scripting.executeScript ke liye)
+  if (window.__COMMENTLENS_CONTENT_LOADED__) return;
+  window.__COMMENTLENS_CONTENT_LOADED__ = true;
+
   const extApi = typeof browser !== "undefined" ? browser : chrome;
 
   function formatTimestamp(seconds) {
@@ -16,43 +20,6 @@
     return (doc.body.textContent || "").replace(/\s+/g, " ").trim();
   }
 
-  function extractJsonArrayAfter(source, marker) {
-    const idx = source.indexOf(marker);
-    if (idx === -1) return null;
-    const start = source.indexOf("[", idx + marker.length);
-    if (start === -1) return null;
-
-    let depth = 0;
-    let inString = false;
-    let escaped = false;
-
-    for (let i = start; i < source.length; i++) {
-      const ch = source[i];
-      if (escaped) {
-        escaped = false;
-        continue;
-      }
-      if (ch === "\\") {
-        escaped = true;
-        continue;
-      }
-      if (ch === '"') {
-        inString = !inString;
-        continue;
-      }
-      if (!inString) {
-        if (ch === "[") depth++;
-        else if (ch === "]") {
-          depth--;
-          if (depth === 0) {
-            return JSON.parse(source.slice(start, i + 1));
-          }
-        }
-      }
-    }
-    return null;
-  }
-
   function pickBestTrack(tracks) {
     const preferred = ["en", "en-US", "en-GB", "hi"];
     for (const code of preferred) {
@@ -65,43 +32,48 @@
   }
 
   async function parseTrackSegments(baseUrl) {
-    // 1. Try YouTube json3 format
+    // Try json3 first
     try {
       const jsonUrl = baseUrl.includes("fmt=") ? baseUrl : `${baseUrl}&fmt=json3`;
-      const resp = await fetch(jsonUrl, { credentials: "include" });
+      const resp = await fetch(jsonUrl);
       if (resp.ok) {
-        const data = await resp.json();
-        const segments = [];
-        for (const ev of data.events || []) {
-          if (!ev.segs) continue;
-          const text = ev.segs.map((s) => s.utf8 || "").join("").replace(/\s+/g, " ").trim();
-          if (text) {
-            const start = (ev.tStartMs || 0) / 1000;
-            segments.push({
-              start: Math.round(start * 100) / 100,
-              timestamp: formatTimestamp(start),
-              text
-            });
+        const raw = await resp.text();
+        if (raw && raw.trim().startsWith("{")) {
+          const data = JSON.parse(raw);
+          const segments = [];
+          for (const ev of data.events || []) {
+            if (!ev.segs) continue;
+            const text = ev.segs.map((s) => s.utf8 || "").join("").replace(/\s+/g, " ").trim();
+            if (text) {
+              const start = (ev.tStartMs || 0) / 1000;
+              segments.push({
+                start: Math.round(start * 100) / 100,
+                timestamp: formatTimestamp(start),
+                text
+              });
+            }
           }
+          if (segments.length > 0) return segments;
         }
-        if (segments.length > 0) return segments;
       }
-    } catch (_) {
-      // Fallback to XML below
-    }
+    } catch (_) {}
 
-    // 2. Fallback to standard timedtext XML
-    const xmlResp = await fetch(baseUrl, { credentials: "include" });
+    // Fallback to timedtext XML
+    const xmlResp = await fetch(baseUrl);
     if (!xmlResp.ok) throw new Error(`Timedtext HTTP ${xmlResp.status}`);
     const xmlText = await xmlResp.text();
+    if (!xmlText || !xmlText.trim()) throw new Error("Empty timedtext body");
+
     const doc = new DOMParser().parseFromString(xmlText, "text/xml");
-    const nodes = Array.from(doc.querySelectorAll("text"));
+    const nodes = Array.from(doc.querySelectorAll("text, p"));
     const segments = [];
 
     for (const node of nodes) {
       const text = decodeEntities(node.textContent || "");
       if (!text) continue;
-      const start = parseFloat(node.getAttribute("start") || "0");
+      const startAttr = node.getAttribute("start");
+      const tAttr = node.getAttribute("t");
+      const start = startAttr !== null ? parseFloat(startAttr) : (tAttr !== null ? parseFloat(tAttr) / 1000 : 0);
       segments.push({
         start: Math.round(start * 100) / 100,
         timestamp: formatTimestamp(start),
@@ -111,35 +83,129 @@
     return segments;
   }
 
-  async function extractTranscriptFromPage(videoId) {
-    const watchUrl = `https://www.youtube.com/watch?v=${encodeURIComponent(videoId)}`;
-    const resp = await fetch(watchUrl, { credentials: "include" });
-    if (!resp.ok) {
-      return { success: false, error: `Watch page fetch HTTP ${resp.status}` };
-    }
-    const html = await resp.text();
-    const tracks = extractJsonArrayAfter(html, '"captionTracks":');
-    if (!tracks || tracks.length === 0) {
-      return { success: false, error: "No caption tracks found on page." };
-    }
+  // Method 1 (Most Reliable): YouTube InnerTube ANDROID Player API (No PO token issue)
+  async function fetchViaAndroidInnerTube(videoId, apiKey) {
+    const resp = await fetch(`https://www.youtube.com/youtubei/v1/player?key=${encodeURIComponent(apiKey)}`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        context: {
+          client: {
+            clientName: "ANDROID",
+            clientVersion: "20.10.38"
+          }
+        },
+        videoId
+      })
+    });
+    if (!resp.ok) throw new Error(`InnerTube player HTTP ${resp.status}`);
+    const data = await resp.json();
+    const tracks = data?.captions?.playerCaptionsTracklistRenderer?.captionTracks;
+    if (!tracks || !tracks.length) return { disabled: true };
 
     const track = pickBestTrack(tracks);
-    if (!track || !track.baseUrl) {
-      return { success: false, error: "Caption track URL unavailable." };
-    }
-
     const segments = await parseTrackSegments(track.baseUrl);
-    if (!segments.length) {
-      return { success: false, error: "Empty transcript returned." };
-    }
+    if (!segments.length) throw new Error("Android track returned empty segments");
 
     return {
       success: true,
       video_id: videoId,
-      language: track.languageCode || "unknown",
+      language: track.languageCode || "auto",
       full_transcript: segments.map((s) => s.text).join(" "),
       segments,
-      source: "browser"
+      source: "browser-innertube"
+    };
+  }
+
+  // Method 2: YouTube's own Web get_transcript endpoint (exact same call as Show Transcript button)
+  async function fetchViaGetTranscriptEndpoint(videoId, htmlText, apiKey) {
+    const paramsMatch = htmlText.match(/"getTranscriptEndpoint":\{"params":"([^"]+)"\}/);
+    if (!paramsMatch) throw new Error("Transcript endpoint params not found");
+
+    const clientVerMatch = htmlText.match(/"clientVersion":"([^"]+)"/);
+    const resp = await fetch(`https://www.youtube.com/youtubei/v1/get_transcript?key=${encodeURIComponent(apiKey)}`, {
+      method: "POST",
+      credentials: "include",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        context: {
+          client: {
+            clientName: "WEB",
+            clientVersion: clientVerMatch ? clientVerMatch[1] : "2.20260101.00.00"
+          }
+        },
+        params: paramsMatch[1]
+      })
+    });
+    if (!resp.ok) throw new Error(`get_transcript HTTP ${resp.status}`);
+    const data = await resp.json();
+
+    const cueGroups =
+      data?.actions?.[0]?.updateEngagementPanelAction?.content?.transcriptRenderer?.content
+        ?.transcriptSearchPanelRenderer?.body?.transcriptSegmentListRenderer?.initialSegments || [];
+
+    const segments = [];
+    for (const item of cueGroups) {
+      const seg = item?.transcriptSegmentRenderer;
+      if (!seg) continue;
+      const text = (seg.snippet?.runs || []).map((r) => r.text || "").join("").replace(/\s+/g, " ").trim();
+      if (!text) continue;
+      const startSec = Number(seg.startMs || 0) / 1000;
+      segments.push({
+        start: Math.round(startSec * 100) / 100,
+        timestamp: formatTimestamp(startSec),
+        text
+      });
+    }
+
+    if (!segments.length) throw new Error("get_transcript returned 0 segments");
+    return {
+      success: true,
+      video_id: videoId,
+      language: "auto",
+      full_transcript: segments.map((s) => s.text).join(" "),
+      segments,
+      source: "browser-web-transcript"
+    };
+  }
+
+  async function extractTranscriptFromPage(videoId) {
+    const watchResp = await fetch(`https://www.youtube.com/watch?v=${encodeURIComponent(videoId)}`, {
+      credentials: "include"
+    });
+    if (!watchResp.ok) {
+      return { success: false, error: `Watch page HTTP ${watchResp.status}` };
+    }
+    const htmlText = await watchResp.text();
+    const apiKeyMatch = htmlText.match(/"INNERTUBE_API_KEY":"([^"]+)"/);
+    const apiKey = apiKeyMatch ? apiKeyMatch[1] : "";
+
+    const errors = [];
+
+    // Try Method 1: Android InnerTube
+    if (apiKey) {
+      try {
+        const res = await fetchViaAndroidInnerTube(videoId, apiKey);
+        if (res.disabled) {
+          return { success: false, disabled: true, error: "Captions/transcripts are disabled on this video." };
+        }
+        if (res.success) return res;
+      } catch (e) {
+        errors.push(`M1: ${e.message}`);
+      }
+
+      // Try Method 2: Web get_transcript
+      try {
+        const res = await fetchViaGetTranscriptEndpoint(videoId, htmlText, apiKey);
+        if (res.success) return res;
+      } catch (e) {
+        errors.push(`M2: ${e.message}`);
+      }
+    }
+
+    return {
+      success: false,
+      error: `Browser transcript extraction failed (${errors.join(" | ") || "No caption data"})`
     };
   }
 
@@ -147,9 +213,7 @@
     const video = document.querySelector("video.html5-main-video") || document.querySelector("video");
     if (!video) return { ok: false, error: "Video player not found." };
     video.currentTime = Math.max(0, Number(seconds) || 0);
-    if (video.paused) {
-      video.play().catch(() => {});
-    }
+    if (video.paused) video.play().catch(() => {});
     return { ok: true };
   }
 
@@ -164,8 +228,8 @@
     if (message.action === "GET_TRANSCRIPT") {
       extractTranscriptFromPage(message.videoId)
         .then((res) => sendResponse(res))
-        .catch((err) => sendResponse({ success: false, error: err.message || "Browser extraction failed." }));
-      return true; // Keeps async message channel open
+        .catch((err) => sendResponse({ success: false, error: err.message || "Extraction error" }));
+      return true;
     }
 
     return false;

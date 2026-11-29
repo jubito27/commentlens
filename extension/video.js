@@ -6,14 +6,12 @@
   const TR_CACHE_PREFIX = "cl_vid_tr_v2_";
   const SUM_CACHE_PREFIX = "cl_vid_sum_v2_";
 
-  // Top Switcher
   const modeBtns = document.querySelectorAll(".mode-btn");
   const modePanels = {
     comments: document.getElementById("mode-comments"),
     video: document.getElementById("mode-video")
   };
 
-  // Video Sub-Tabs (Always Visible)
   const vTabBtns = document.querySelectorAll("#mode-video .vid-tab-btn");
   const vPanels = {
     transcript: document.getElementById("vtab-transcript"),
@@ -23,7 +21,6 @@
   const dotTranscript = document.getElementById("vid-dot-transcript");
   const dotSummary = document.getElementById("vid-dot-summary");
 
-  // Transcript Panel DOM
   const fetchTrBtn = document.getElementById("vid-fetch-tr-btn");
   const trCta = document.getElementById("vid-tr-cta");
   const trRefreshBtn = document.getElementById("vid-tr-refresh-btn");
@@ -38,7 +35,6 @@
   const transcriptCount = document.getElementById("vid-transcript-count");
   const transcriptList = document.getElementById("vid-transcript-list");
 
-  // Summary Panel DOM
   const genSumBtn = document.getElementById("vid-gen-sum-btn");
   const sumCta = document.getElementById("vid-sum-cta");
   const sumRefreshBtn = document.getElementById("vid-sum-refresh-btn");
@@ -52,7 +48,6 @@
   const langChips = document.querySelectorAll(".lang-chip");
   const summaryContent = document.getElementById("vid-summary-content");
 
-  // Translate Panel DOM
   const trSourceSelect = document.getElementById("vid-tr-source");
   const trLangSelect = document.getElementById("vid-tr-lang");
   const translateBtn = document.getElementById("vid-translate-btn");
@@ -62,18 +57,15 @@
   const translateOutput = document.getElementById("vid-translate-output");
   const copyTranslatedBtn = document.getElementById("vid-copy-translated");
 
-  // State
   let activeTabId = null;
   let currentVideoId = null;
   let currentTranscriptData = null;
+  let inFlightTranscriptPromise = null;
   let currentSummaryOriginal = "";
   let currentSummaryDisplayed = "";
   let summaryTranslations = {};
   let lastStudioTranslation = "";
 
-  // ---------------------------------------------------------
-  // Helpers
-  // ---------------------------------------------------------
   function extractVideoId(url) {
     if (!url) return null;
     const patterns = [
@@ -100,11 +92,8 @@
   }
 
   function renderMd(container, text) {
-    if (typeof window.CommentLensMD === "function") {
-      window.CommentLensMD(container, text);
-    } else {
-      container.textContent = text || "";
-    }
+    if (typeof window.CommentLensMD === "function") window.CommentLensMD(container, text);
+    else container.textContent = text || "";
   }
 
   async function copyWithFeedback(text, btn) {
@@ -115,9 +104,29 @@
     setTimeout(() => { btn.textContent = old; }, 1300);
   }
 
-  // ---------------------------------------------------------
-  // Backend Failover (Render -> Modal)
-  // ---------------------------------------------------------
+  // Auto-inject content.js if the YouTube tab was opened before extension reload
+  async function sendTabMessageSafe(tabId, message) {
+    try {
+      return await extApi.tabs.sendMessage(tabId, message);
+    } catch (_) {
+      if (extApi.scripting && typeof extApi.scripting.executeScript === "function") {
+        await extApi.scripting.executeScript({
+          target: { tabId },
+          files: ["content.js"]
+        });
+        return await extApi.tabs.sendMessage(tabId, message);
+      }
+      throw new Error("Refresh the YouTube tab once so CommentLens can attach.");
+    }
+  }
+
+  // Silent Render Wake-up Ping (runs in parallel when popup opens — 0 AI credits)
+  function warmupLlmBackendSilent() {
+    const primary = VIDEO_BACKENDS.find((b) => b.url && !b.url.includes("PASTE_"));
+    if (!primary) return;
+    fetch(`${primary.url.replace(/\/+$/, "")}/api/health`, { method: "GET" }).catch(() => {});
+  }
+
   async function callVideoApi(path, payload, onSwitching) {
     const backends = VIDEO_BACKENDS.filter((b) => b.url && !b.url.includes("PASTE_"));
     if (!backends.length) {
@@ -169,9 +178,6 @@
     throw new Error(`Video backends failed (${errors.join(" | ")})`);
   }
 
-  // ---------------------------------------------------------
-  // 1. TRANSCRIPT PIPELINE (0 AI Credits)
-  // ---------------------------------------------------------
   function renderTranscriptSegments(filterText = "") {
     transcriptList.replaceChildren();
     const segments = currentTranscriptData?.segments || [];
@@ -204,7 +210,7 @@
       tsBtn.title = `Jump video to ${seg.timestamp}`;
       tsBtn.addEventListener("click", () => {
         if (activeTabId !== null) {
-          extApi.tabs.sendMessage(activeTabId, { action: "SEEK_VIDEO", seconds: seg.start }).catch(() => {});
+          sendTabMessageSafe(activeTabId, { action: "SEEK_VIDEO", seconds: seg.start }).catch(() => {});
         }
       });
 
@@ -232,6 +238,7 @@
     renderTranscriptSegments(searchInput.value);
   }
 
+  // Deduplicated Browser-First Transcript Fetcher (never hits blocked cloud IPs unnecessarily)
   async function ensureTranscript({ forceRefresh = false, statusCb = null } = {}) {
     if (!currentVideoId) throw new Error("Open a YouTube video first.");
     const cacheKey = `${TR_CACHE_PREFIX}${currentVideoId}`;
@@ -243,32 +250,43 @@
         showTranscriptUi(stored[cacheKey]);
         return stored[cacheKey];
       }
-    }
-
-    if (statusCb) statusCb("Extracting transcript from YouTube tab…");
-    if (activeTabId !== null) {
-      try {
-        const res = await extApi.tabs.sendMessage(activeTabId, {
-          action: "GET_TRANSCRIPT",
-          videoId: currentVideoId
-        });
-        if (res?.success && res.full_transcript) {
-          await extApi.storage.local.set({ [cacheKey]: res });
-          showTranscriptUi(res);
-          return res;
-        }
-      } catch (_) {
-        // Tab not yet refreshed; fallback to backend
+      if (inFlightTranscriptPromise) {
+        if (statusCb) statusCb("Finishing background transcript fetch…");
+        return await inFlightTranscriptPromise;
       }
     }
 
-    if (statusCb) statusCb("Fetching transcript via server…");
-    const { data } = await callVideoApi("/api/transcript", { url: currentVideoId }, (host) => {
-      if (statusCb) statusCb(`Switching transcript fetch to ${host}…`);
-    });
-    await extApi.storage.local.set({ [cacheKey]: data });
-    showTranscriptUi(data);
-    return data;
+    const task = (async () => {
+      if (statusCb) statusCb("Extracting transcript from YouTube tab (0 AI credits)…");
+
+      if (activeTabId === null) {
+        throw new Error("Active YouTube tab not found.");
+      }
+
+      const res = await sendTabMessageSafe(activeTabId, {
+        action: "GET_TRANSCRIPT",
+        videoId: currentVideoId
+      });
+
+      if (res?.success && res.full_transcript) {
+        await extApi.storage.local.set({ [cacheKey]: res });
+        showTranscriptUi(res);
+        return res;
+      }
+
+      if (res?.disabled) {
+        throw new Error("Captions/transcripts are disabled by the creator on this video.");
+      }
+
+      throw new Error(res?.error || "Could not extract transcript from this YouTube tab. Refresh the tab once and retry.");
+    })();
+
+    inFlightTranscriptPromise = task;
+    try {
+      return await task;
+    } finally {
+      if (inFlightTranscriptPromise === task) inFlightTranscriptPromise = null;
+    }
   }
 
   async function handleFetchTranscriptClick(forceRefresh = false) {
@@ -286,9 +304,6 @@
     }
   }
 
-  // ---------------------------------------------------------
-  // 2. SUMMARY PIPELINE (Independent & On-Demand)
-  // ---------------------------------------------------------
   function showSummaryUi(summaryObj, fromCache = false) {
     currentSummaryOriginal = summaryObj.summary || "";
     currentSummaryDisplayed = currentSummaryOriginal;
@@ -326,7 +341,7 @@
     sumCta.classList.add("hidden");
     sumContentWrap.classList.add("hidden");
     sumSkeleton.classList.remove("hidden");
-    showBoxStatus(sumStatus, sumSpinner, sumStatusText, "Preparing transcript…", { loading: true });
+    showBoxStatus(sumStatus, sumSpinner, sumStatusText, "Loading cached transcript…", { loading: true });
 
     try {
       const transcriptData = await ensureTranscript({
@@ -397,9 +412,6 @@
     }
   }
 
-  // ---------------------------------------------------------
-  // 3. TRANSLATE STUDIO (Independent — Works Without Summary)
-  // ---------------------------------------------------------
   async function handleStudioTranslate() {
     const sourceType = trSourceSelect.value;
     const targetLang = trLangSelect.value;
@@ -412,11 +424,11 @@
       let sourceText = "";
       if (sourceType === "summary") {
         if (!currentSummaryOriginal) {
-          throw new Error("Summary not generated yet. Either switch Source to 'Full Transcript' or generate Summary first.");
+          throw new Error("Summary not generated yet. Switch Source to 'Full Transcript' or generate Summary first.");
         }
         sourceText = currentSummaryOriginal;
       } else {
-        showBoxStatus(translateStatus, translateSpinner, translateText, "Fetching transcript (0 AI credits)…", { loading: true });
+        showBoxStatus(translateStatus, translateSpinner, translateText, "Preparing transcript…", { loading: true });
         const trData = await ensureTranscript({
           statusCb: (m) => showBoxStatus(translateStatus, translateSpinner, translateText, m, { loading: true })
         });
@@ -442,9 +454,6 @@
     }
   }
 
-  // ---------------------------------------------------------
-  // Event Wiring & Init
-  // ---------------------------------------------------------
   modeBtns.forEach((btn) => {
     btn.addEventListener("click", () => {
       const mode = btn.dataset.mode;
@@ -499,16 +508,27 @@
       genSumBtn.disabled = false;
       translateBtn.disabled = false;
 
-      // Auto-restore cached items independently (Zero API calls)
+      // PARALLEL STARTUP:
+      // 1. Silent Render wake-up ping (kills 35s cold-start wait before user clicks Summary/Translate)
+      warmupLlmBackendSilent();
+
+      // 2. Restore local cache + Silent background transcript prefetch (0 AI credits)
       const [trStored, sumStored] = await Promise.all([
         extApi.storage.local.get(`${TR_CACHE_PREFIX}${currentVideoId}`),
         extApi.storage.local.get(`${SUM_CACHE_PREFIX}${currentVideoId}`)
       ]);
-      if (trStored?.[`${TR_CACHE_PREFIX}${currentVideoId}`]) {
-        showTranscriptUi(trStored[`${TR_CACHE_PREFIX}${currentVideoId}`]);
-      }
+
       if (sumStored?.[`${SUM_CACHE_PREFIX}${currentVideoId}`]) {
         showSummaryUi(sumStored[`${SUM_CACHE_PREFIX}${currentVideoId}`], true);
+      }
+
+      if (trStored?.[`${TR_CACHE_PREFIX}${currentVideoId}`]) {
+        showTranscriptUi(trStored[`${TR_CACHE_PREFIX}${currentVideoId}`]);
+      } else {
+        // Silently prefetch transcript in background while user views Comments
+        ensureTranscript({ forceRefresh: false }).catch(() => {
+          // Silent fail in background; manual button stays ready if user switches tab
+        });
       }
     } catch (_) {}
   }
