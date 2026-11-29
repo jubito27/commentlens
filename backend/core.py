@@ -214,10 +214,32 @@ def build_timeline(scored_items: List[Dict]) -> List[Dict]:
 
 class CommentLensAnalyzer:
     def __init__(self):
+        self.id2label = {0: "Neutral", 1: "Positive", 2: "Negative"}
+        self.use_onnx = False
+        self.cache = {}
+
+        onnx_dir = os.getenv("ONNX_MODEL_DIR", "")
+        onnx_file = os.path.join(onnx_dir, "model_int8.onnx") if onnx_dir else ""
+
+        if onnx_file and os.path.isfile(onnx_file):
+            import onnxruntime as ort
+
+            opts = ort.SessionOptions()
+            opts.intra_op_num_threads = int(os.getenv("ORT_NUM_THREADS", "4"))
+            opts.inter_op_num_threads = 1
+            opts.graph_optimization_level = ort.GraphOptimizationLevel.ORT_ENABLE_ALL
+
+            self.tokenizer = AutoTokenizer.from_pretrained(onnx_dir)
+            self.ort_session = ort.InferenceSession(
+                onnx_file, sess_options=opts, providers=["CPUExecutionProvider"]
+            )
+            self.use_onnx = True
+            return
+
+        # Fallback: PyTorch (HF Space ZeroGPU ya local run ke liye)
         self.device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
         if self.device.type == "cpu":
-            threads = int(os.getenv("TORCH_THREADS", "4"))
-            torch.set_num_threads(threads)
+            torch.set_num_threads(int(os.getenv("TORCH_THREADS", "4")))
             try:
                 torch.set_num_interop_threads(1)
             except RuntimeError:
@@ -226,59 +248,80 @@ class CommentLensAnalyzer:
         self.tokenizer = AutoTokenizer.from_pretrained(MODEL_NAME)
         self.model = AutoModelForSequenceClassification.from_pretrained(MODEL_NAME)
 
-        # Reorder CardiffNLP [0:Neg, 1:Neu, 2:Pos] -> [0:Neu, 1:Pos, 2:Neg]
         with torch.no_grad():
             reorder = [1, 2, 0]
             self.model.classifier.out_proj.weight.copy_(self.model.classifier.out_proj.weight[reorder])
             self.model.classifier.out_proj.bias.copy_(self.model.classifier.out_proj.bias[reorder])
 
-        self.model.config.id2label = {0: "Neutral", 1: "Positive", 2: "Negative"}
+        self.model.config.id2label = self.id2label
         self.model.eval()
-
-        if self.device.type == "cpu":
-            try:
-                self.model = torch.ao.quantization.quantize_dynamic(
-                    self.model, {torch.nn.Linear}, dtype=torch.qint8
-                )
-            except Exception:
-                pass
-        else:
+        if self.device.type != "cpu":
             self.model = self.model.to(self.device)
 
-        self.cache = {}
+    def _softmax_np(self, logits: np.ndarray) -> np.ndarray:
+        shifted = logits - np.max(logits, axis=-1, keepdims=True)
+        exps = np.exp(shifted)
+        return exps / np.sum(exps, axis=-1, keepdims=True)
 
-    @torch.inference_mode()
     def score_texts(self, texts: List[str]) -> List[Dict]:
         unique_texts = list(dict.fromkeys(texts))
         order = np.argsort([len(c) for c in unique_texts])
         scored_map = {}
+
+        if self.use_onnx:
+            batch_size = 32
+            for start in range(0, len(unique_texts), batch_size):
+                batch_idx = order[start : start + batch_size]
+                batch_texts = [unique_texts[i] for i in batch_idx]
+                enc = self.tokenizer(
+                    batch_texts,
+                    padding=True,
+                    truncation=True,
+                    max_length=96,
+                    return_tensors="np",
+                )
+                logits = self.ort_session.run(
+                    ["logits"],
+                    {
+                        "input_ids": enc["input_ids"].astype(np.int64),
+                        "attention_mask": enc["attention_mask"].astype(np.int64),
+                    },
+                )[0]
+                probs = self._softmax_np(logits)
+
+                for txt, p in zip(batch_texts, probs):
+                    pred_id = int(np.argmax(p))
+                    conf = float(p[pred_id])
+                    sentiment = "Neutral" if conf < CONFIDENCE_THRESHOLD else self.id2label[pred_id]
+                    scored_map[txt] = {"sentiment": sentiment, "confidence": round(conf, 4)}
+            return [scored_map[t] for t in texts]
+
+        # PyTorch path (GPU / local CPU)
         batch_size = 64 if self.device.type == "cuda" else 32
+        with torch.inference_mode():
+            for start in range(0, len(unique_texts), batch_size):
+                batch_idx = order[start : start + batch_size]
+                batch_texts = [unique_texts[i] for i in batch_idx]
+                inputs = self.tokenizer(
+                    batch_texts,
+                    padding=True,
+                    truncation=True,
+                    max_length=96,
+                    return_tensors="pt",
+                ).to(self.device)
 
-        for start in range(0, len(unique_texts), batch_size):
-            batch_idx = order[start : start + batch_size]
-            batch_texts = [unique_texts[i] for i in batch_idx]
-
-            inputs = self.tokenizer(
-                batch_texts,
-                padding=True,
-                truncation=True,
-                max_length=96,
-                return_tensors="pt",
-            ).to(self.device)
-
-            if self.device.type == "cuda":
-                with torch.amp.autocast("cuda", dtype=torch.float16):
+                if self.device.type == "cuda":
+                    with torch.amp.autocast("cuda", dtype=torch.float16):
+                        logits = self.model(**inputs).logits
+                else:
                     logits = self.model(**inputs).logits
-            else:
-                logits = self.model(**inputs).logits
 
-            probs = torch.softmax(logits.float(), dim=-1).cpu().numpy()
-
-            for txt, p in zip(batch_texts, probs):
-                pred_id = int(np.argmax(p))
-                conf = float(p[pred_id])
-                sentiment = "Neutral" if conf < CONFIDENCE_THRESHOLD else self.model.config.id2label[pred_id]
-                scored_map[txt] = {"sentiment": sentiment, "confidence": round(conf, 4)}
+                probs = torch.softmax(logits.float(), dim=-1).cpu().numpy()
+                for txt, p in zip(batch_texts, probs):
+                    pred_id = int(np.argmax(p))
+                    conf = float(p[pred_id])
+                    sentiment = "Neutral" if conf < CONFIDENCE_THRESHOLD else self.id2label[pred_id]
+                    scored_map[txt] = {"sentiment": sentiment, "confidence": round(conf, 4)}
 
         return [scored_map[t] for t in texts]
 
