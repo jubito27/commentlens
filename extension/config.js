@@ -18,23 +18,11 @@ window.COMMENTLENS_CONFIG = {
 
   // LLM & Video Backends (Priority 1: Render -> Priority 2: Modal Video API)
   LLM_PROVIDERS: [
-    {
-      id: "render",
-      name: "Render",
-      url: "https://commentlens-video.onrender.com"
-    },
-    {
-      id: "modal",
-      name: "Modal",
-      url: "https://chirag-sharma1008cs--commentlens-api-video-api.modal.run"
-    }
-  ],
-  LLM_PROVIDERS: [
-    { id: "vercel",  name: "Vercel",  url: "https://PASTE_YOUR_VERCEL_URL.vercel.app" },
-    { id: "netlify", name: "Netlify", url: "https://PASTE_YOUR_NETLIFY_URL.netlify.app" },
-    { id: "render",  name: "Render",  url: "https://PASTE_YOUR_RENDER_URL.onrender.com" },
-    { id: "modal",   name: "Modal",   url: "https://chirag-sharma1008cs--commentlens-api-video-api.modal.run" }
-    // { id: "aws",  name: "AWS",     url: "https://PASTE_AWS_LAMBDA_URL" } // Jab $100 credit backup add karo
+    { id: "vercel",  name: "Vercel",  url: "https://commentlens-video.vercel.app/" },
+    { id: "netlify", name: "Netlify", url: "https://commentlens-video.netlify.app/" },
+    { id: "render",  name: "Render",  url: "https://commentlens-video.onrender.com" },
+    { id: "modal",   name: "Modal",   url: "https://chirag-sharma1008cs--commentlens-api-video-api.modal.run" },
+    { id: "aws",  name: "AWS",     url: "https://k5sqnxzsa4y6exekms4g4e6ovu0johtc.lambda-url.ap-southeast-2.on.aws" }
   ]
 };
 

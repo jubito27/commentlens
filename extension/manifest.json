@@ -12,7 +12,8 @@
     "https://www.youtube.com/*",
     "https://m.youtube.com/*",
     "https://*.vercel.app/*",
-    "https://*.netlify.app/*"
+    "https://*.netlify.app/*",
+    "https://*.on.aws/*"
   ],
   "content_scripts": [
     {
