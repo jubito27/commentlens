@@ -19,7 +19,15 @@
       <span id="video-badge" class="badge badge-muted">Checking tab…</span>
     </header>
 
-    <section class="controls">
+    <!-- Top Level Switcher: Comments | Video -->
+    <nav class="mode-bar" aria-label="Workspace Switcher">
+      <button class="mode-btn active" data-mode="comments" type="button">Comments</button>
+      <button class="mode-btn" data-mode="video" type="button">Video AI</button>
+    </nav>
+
+    <!-- EXISTING COMMENTS WORKSPACE (Wrap your existing controls, status-box, and results here) -->
+    <div id="mode-comments" class="mode-panel active">
+      <section class="controls">
       <div class="select-group">
         <label for="max-comments">Scope</label>
         <select id="max-comments">
@@ -188,7 +196,138 @@
       </div>
     </main>
   </div>
+    </div>
+
+    <!-- NEW VIDEO AI WORKSPACE -->
+    <div id="mode-video" class="mode-panel">
+      <section class="vid-controls">
+        <button id="vid-run-btn" class="btn-primary vid-run-btn" type="button" disabled>
+          Summarize Video
+        </button>
+        <button id="vid-refresh-btn" class="btn-icon" type="button" title="Regenerate fresh summary & transcript" hidden>↻</button>
+      </section>
+
+      <div id="vid-status-box" class="status-box hidden">
+        <div id="vid-spinner" class="spinner hidden"></div>
+        <p id="vid-status-text"></p>
+      </div>
+
+      <!-- Shimmer Skeleton Loader -->
+      <div id="vid-skeleton" class="card vid-skeleton hidden">
+        <div class="skel-line skel-short"></div>
+        <div class="skel-line"></div>
+        <div class="skel-line"></div>
+        <div class="skel-line skel-med"></div>
+      </div>
+
+      <main id="vid-workspace" class="vid-workspace hidden">
+        <!-- Video Sub-Tabs: Summary | Transcript | Translate -->
+        <nav class="tabs">
+          <button class="vid-tab-btn tab-btn active" data-vtab="summary" type="button">Summary</button>
+          <button class="vid-tab-btn tab-btn" data-vtab="transcript" type="button">Transcript</button>
+          <button class="vid-tab-btn tab-btn" data-vtab="translate" type="button">Translate</button>
+        </nav>
+
+        <!-- SUB-TAB 1: SUMMARY -->
+        <div id="vtab-summary" class="vid-panel active">
+          <section class="card">
+            <div class="card-top">
+              <span class="card-title">AI Video Summary</span>
+              <div class="meta-pills">
+                <span id="vid-provider-pill" class="pill pill-blue hidden"></span>
+                <button id="vid-copy-summary" class="pill-btn" type="button">Copy</button>
+              </div>
+            </div>
+
+            <!-- Quick Translate Bar -->
+            <div class="quick-lang-bar" role="group" aria-label="Quick translate summary">
+              <button class="lang-chip active" data-lang="Original" type="button">Original</button>
+              <button class="lang-chip" data-lang="Hinglish" type="button">Hinglish</button>
+              <button class="lang-chip" data-lang="Hindi" type="button">Hindi</button>
+              <button class="lang-chip" data-lang="English" type="button">English</button>
+            </div>
+
+            <div id="vid-summary-content" class="md-body"></div>
+          </section>
+        </div>
+
+        <!-- SUB-TAB 2: TRANSCRIPT -->
+        <div id="vtab-transcript" class="vid-panel">
+          <section class="card">
+            <div class="card-top">
+              <span class="card-title">Clickable Transcript</span>
+              <div class="meta-pills">
+                <span id="vid-lang-pill" class="pill">—</span>
+                <button id="vid-copy-transcript" class="pill-btn" type="button">Copy All</button>
+              </div>
+            </div>
+
+            <div class="transcript-toolbar">
+              <input
+                id="vid-transcript-search"
+                type="text"
+                class="search-input"
+                placeholder="Search keyword in transcript…"
+              />
+              <span id="vid-transcript-count" class="card-hint">0 lines</span>
+            </div>
+
+            <ul id="vid-transcript-list" class="transcript-list"></ul>
+          </section>
+        </div>
+
+        <!-- SUB-TAB 3: TRANSLATE STUDIO -->
+        <div id="vtab-translate" class="vid-panel">
+          <section class="card">
+            <div class="card-top">
+              <span class="card-title">Translate Studio</span>
+              <button id="vid-copy-translated" class="pill-btn hidden" type="button">Copy</button>
+            </div>
+
+            <div class="translate-form">
+              <div class="select-group">
+                <label for="vid-tr-source">Source</label>
+                <select id="vid-tr-source">
+                  <option value="summary" selected>Video Summary</option>
+                  <option value="transcript">Full Transcript</option>
+                </select>
+              </div>
+
+              <div class="select-group">
+                <label for="vid-tr-lang">Language</label>
+                <select id="vid-tr-lang">
+                  <option value="Hinglish" selected>Hinglish</option>
+                  <option value="Hindi">Hindi (हिन्दी)</option>
+                  <option value="English">English</option>
+                  <option value="Marathi">Marathi</option>
+                  <option value="Bengali">Bengali</option>
+                  <option value="Tamil">Tamil</option>
+                  <option value="Telugu">Telugu</option>
+                  <option value="Gujarati">Gujarati</option>
+                  <option value="Punjabi">Punjabi</option>
+                  <option value="Spanish">Spanish</option>
+                  <option value="French">French</option>
+                  <option value="Japanese">Japanese</option>
+                </select>
+              </div>
+            </div>
+
+            <button id="vid-tr-btn" class="btn-primary" type="button">Translate Now</button>
+
+            <div id="vid-tr-status" class="status-box hidden">
+              <div id="vid-tr-spinner" class="spinner hidden"></div>
+              <p id="vid-tr-status-text"></p>
+            </div>
+
+            <div id="vid-tr-output" class="md-body hidden"></div>
+          </section>
+        </div>
+      </main>
+    </div>
+
   <script src="secrets.js"></script>
   <script src="popup.js"></script>
+  <script src="video.js"></script>
+</body>
 </body>
 </html>
