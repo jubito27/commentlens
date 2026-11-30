@@ -1,0 +1,380 @@
+/* =========================================================
+   FULL-HEIGHT VIEWPORT LOCK (Kills old 600px popup cap)
+   ========================================================= */
+html {
+  width: 100% !important;
+  height: 100% !important;
+  max-height: none !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  overflow-y: auto !important;
+  overflow-x: hidden !important;
+  overscroll-behavior: contain !important;
+  background: #090b10 !important;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(148, 163, 184, 0.24) transparent;
+}
+
+body {
+  width: 100% !important;
+  max-width: 100% !important;
+  min-height: 100% !important;
+  height: auto !important;
+  max-height: none !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  overflow: visible !important;
+  background: #090b10 !important;
+  color: #f8fafc !important;
+  font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif !important;
+  -webkit-font-smoothing: antialiased;
+}
+
+.sp-shell {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  min-height: 100%;
+  height: auto;
+  background: radial-gradient(circle at 85% 0%, rgba(59, 130, 246, 0.11) 0%, #090b10 42%);
+}
+
+/* Slim modern top dock bar */
+.sp-topbar {
+  height: 38px;
+  padding: 0 12px;
+  background: rgba(9, 11, 16, 0.88);
+  backdrop-filter: blur(12px);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.07);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-shrink: 0;
+  position: sticky;
+  top: 0;
+  z-index: 50;
+}
+
+.sp-left {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.sp-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #22c55e;
+  box-shadow: 0 0 10px rgba(34, 197, 94, 0.75);
+  flex-shrink: 0;
+}
+
+.sp-label {
+  font-size: 11px;
+  font-weight: 600;
+  color: #94a3b8;
+  letter-spacing: 0.3px;
+}
+
+.sp-kbd {
+  font-size: 10px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  color: #64748b;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 5px;
+  padding: 1px 5px;
+}
+
+.sp-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.sp-btn {
+  width: 26px;
+  height: 26px;
+  border-radius: 7px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  background: rgba(255, 255, 255, 0.04);
+  color: #94a3b8;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+}
+
+.sp-btn:hover {
+  background: rgba(255, 255, 255, 0.1);
+  border-color: rgba(255, 255, 255, 0.16);
+  color: #f8fafc;
+}
+
+.sp-close:hover {
+  background: rgba(239, 68, 68, 0.18);
+  border-color: rgba(239, 68, 68, 0.4);
+  color: #fca5a5;
+}
+
+/* Single smooth full-height scroll area */
+.sp-app-root {
+  flex: 1;
+  width: 100%;
+  overflow: visible !important;
+}
+
+.sp-app-root::-webkit-scrollbar {
+  width: 6px;
+}
+
+.sp-app-root::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.sp-app-root::-webkit-scrollbar-thumb {
+  background: rgba(148, 163, 184, 0.22);
+  border-radius: 999px;
+}
+
+.sp-app-root::-webkit-scrollbar-thumb:hover {
+  background: rgba(148, 163, 184, 0.4);
+}
+
+/* Remove any height/scroll traps on inner popup containers */
+.sp-app-root .container,
+.sp-app-root #mode-comments,
+.sp-app-root #mode-video,
+.sp-app-root #results,
+.sp-app-root .results,
+.sp-app-root .tab-panel,
+.sp-app-root .vid-panel,
+.sp-app-root #vid-workspace {
+  width: 100% !important;
+  max-width: 100% !important;
+  max-height: none !important;
+  height: auto !important;
+  overflow: visible !important;
+}
+
+/* =========================================================
+   MODERN OBSIDIAN-GLASS UI UPGRADE (Docked Panel Only)
+   ========================================================= */
+.sp-app-root .container {
+  padding: 16px 16px 28px !important;
+  gap: 14px !important;
+}
+
+.sp-app-root .header {
+  border-bottom: 1px solid rgba(255, 255, 255, 0.07) !important;
+  padding-bottom: 12px !important;
+}
+
+.sp-app-root h1 {
+  font-size: 16px !important;
+  font-weight: 700 !important;
+  letter-spacing: -0.2px !important;
+  color: #f8fafc !important;
+}
+
+.sp-app-root .subtitle {
+  font-size: 11px !important;
+  color: #7c8aa5 !important;
+}
+
+.sp-app-root .badge {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace !important;
+  font-size: 10.5px !important;
+  padding: 4px 10px !important;
+  letter-spacing: 0.2px;
+}
+
+.sp-app-root .badge-ready {
+  background: rgba(34, 197, 94, 0.12) !important;
+  color: #4ade80 !important;
+  border: 1px solid rgba(34, 197, 94, 0.28) !important;
+}
+
+/* Top Workspace Switcher (Comments | Video AI) */
+.sp-app-root .mode-bar {
+  background: rgba(255, 255, 255, 0.03) !important;
+  border: 1px solid rgba(255, 255, 255, 0.08) !important;
+  border-radius: 12px !important;
+  padding: 4px !important;
+  gap: 4px !important;
+}
+
+.sp-app-root .mode-btn {
+  border-radius: 9px !important;
+  padding: 9px 12px !important;
+  font-size: 12.5px !important;
+  font-weight: 600 !important;
+  color: #8b9bb4 !important;
+}
+
+.sp-app-root .mode-btn.active {
+  background: linear-gradient(180deg, #3b82f6 0%, #2563eb 100%) !important;
+  color: #ffffff !important;
+  box-shadow: 0 2px 12px rgba(37, 99, 235, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.2) !important;
+}
+
+/* Unified Controls Row */
+.sp-app-root .select-group {
+  background: #111520 !important;
+  border: 1px solid rgba(255, 255, 255, 0.09) !important;
+  border-radius: 10px !important;
+  padding: 7px 11px !important;
+  transition: border-color 0.15s ease;
+}
+
+.sp-app-root .select-group:focus-within {
+  border-color: rgba(96, 165, 250, 0.55) !important;
+}
+
+.sp-app-root .btn-primary {
+  background: linear-gradient(180deg, #3b82f6 0%, #2563eb 100%) !important;
+  border-radius: 10px !important;
+  padding: 9px 18px !important;
+  font-weight: 600 !important;
+  letter-spacing: 0.1px;
+  box-shadow: 0 4px 14px rgba(37, 99, 235, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.18) !important;
+}
+
+.sp-app-root .btn-icon {
+  background: #111520 !important;
+  border: 1px solid rgba(255, 255, 255, 0.09) !important;
+  border-radius: 10px !important;
+  transition: background 0.15s ease, border-color 0.15s ease;
+}
+
+.sp-app-root .btn-icon:hover {
+  background: #192033 !important;
+  border-color: rgba(255, 255, 255, 0.18) !important;
+}
+
+/* Sub-tabs bar */
+.sp-app-root .tabs {
+  background: rgba(255, 255, 255, 0.03) !important;
+  border: 1px solid rgba(255, 255, 255, 0.07) !important;
+  border-radius: 11px !important;
+  padding: 3px !important;
+}
+
+.sp-app-root .tab-btn {
+  border-radius: 8px !important;
+  padding: 7px 10px !important;
+  font-size: 12px !important;
+  color: #8b9bb4 !important;
+}
+
+.sp-app-root .tab-btn:hover:not(.active) {
+  color: #e2e8f0 !important;
+}
+
+.sp-app-root .tab-btn.active {
+  background: rgba(255, 255, 255, 0.09) !important;
+  color: #ffffff !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08) !important;
+}
+
+/* Clean Elevated Cards */
+.sp-app-root .card {
+  background: linear-gradient(180deg, rgba(20, 25, 38, 0.92) 0%, rgba(14, 18, 28, 0.95) 100%) !important;
+  border: 1px solid rgba(255, 255, 255, 0.08) !important;
+  border-radius: 14px !important;
+  padding: 14px 16px !important;
+  gap: 12px !important;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.04) !important;
+}
+
+.sp-app-root .card-title {
+  font-size: 11px !important;
+  font-weight: 700 !important;
+  letter-spacing: 0.65px !important;
+  color: #94a3b8 !important;
+}
+
+.sp-app-root .pill {
+  background: rgba(255, 255, 255, 0.05) !important;
+  border: 1px solid rgba(255, 255, 255, 0.09) !important;
+  padding: 3px 8px !important;
+  font-size: 10.5px !important;
+  font-weight: 500;
+}
+
+.sp-app-root .pill-blue {
+  background: rgba(59, 130, 246, 0.14) !important;
+  color: #93c5fd !important;
+  border-color: rgba(59, 130, 246, 0.3) !important;
+}
+
+.sp-app-root .pill-btn {
+  background: rgba(59, 130, 246, 0.14) !important;
+  border: 1px solid rgba(59, 130, 246, 0.3) !important;
+  color: #bfdbfe !important;
+  padding: 4px 10px !important;
+  border-radius: 8px !important;
+  transition: background 0.15s ease, border-color 0.15s ease;
+}
+
+.sp-app-root .pill-btn:hover {
+  background: rgba(59, 130, 246, 0.26) !important;
+  border-color: rgba(96, 165, 250, 0.55) !important;
+}
+
+/* Crisp Tabular Numbers on Scores & Charts */
+.sp-app-root .vibe-score,
+.sp-app-root .donut-val,
+.sp-app-root .vbar-val,
+.sp-app-root .legend-right,
+.sp-app-root .kw-count {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Comments & Transcript Items */
+.sp-app-root .comment-item,
+.sp-app-root .tr-row,
+.sp-app-root .legend-item {
+  background: rgba(255, 255, 255, 0.03) !important;
+  border: 1px solid rgba(255, 255, 255, 0.07) !important;
+  border-radius: 10px !important;
+  transition: border-color 0.15s ease, background 0.15s ease;
+}
+
+.sp-app-root .comment-item:hover,
+.sp-app-root .tr-row:hover,
+.sp-app-root .legend-item:hover {
+  background: rgba(255, 255, 255, 0.05) !important;
+  border-color: rgba(96, 165, 250, 0.32) !important;
+}
+
+/* Responsive Transcript Height (adapts to screen height automatically) */
+.sp-app-root #vid-transcript-list {
+  max-height: clamp(260px, calc(100dvh - 320px), 680px) !important;
+  overflow-y: auto !important;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(148, 163, 184, 0.24) transparent;
+}
+
+.sp-app-root .search-input {
+  background: #0d111b !important;
+  border: 1px solid rgba(255, 255, 255, 0.09) !important;
+  border-radius: 10px !important;
+  padding: 8px 12px !important;
+}
+
+.sp-app-root .search-input:focus {
+  border-color: #60a5fa !important;
+  box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.15);
+}
+
+.sp-app-root .status-box {
+  background: rgba(255, 255, 255, 0.04) !important;
+  border: 1px solid rgba(255, 255, 255, 0.09) !important;
+  border-radius: 11px !important;
+}

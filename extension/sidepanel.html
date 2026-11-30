@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>CommentLens Side Panel</title>
+  <link rel="stylesheet" href="styles.css" />
+  <link rel="stylesheet" href="sidepanel.css" id="sp-theme-css" />
+</head>
+<body>
+  <div class="sp-shell">
+    <div class="sp-topbar">
+      <div class="sp-left">
+        <span class="sp-dot"></span>
+        <span class="sp-label">Live Sidebar</span>
+        <span class="sp-kbd">Alt+L</span>
+      </div>
+      <div class="sp-actions">
+        <button id="sp-width-btn" class="sp-btn" type="button" title="Switch Compact / Wide panel">↔</button>
+        <button id="sp-reload-btn" class="sp-btn" type="button" title="Reload panel for current video">↻</button>
+        <button id="sp-close-btn" class="sp-btn sp-close" type="button" title="Close panel (Alt + L)">✕</button>
+      </div>
+    </div>
+
+    <div id="sp-app-root" class="sp-app-root"></div>
+  </div>
+
+  <script src="sidepanel.js"></script>
+</body>
+</html>

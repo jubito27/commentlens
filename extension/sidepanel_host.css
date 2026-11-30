@@ -1,0 +1,117 @@
+:host {
+  all: initial;
+  font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+}
+
+.cl-hidden {
+  display: none !important;
+}
+
+/* Sleek glassmorphic right-edge toggle pill */
+.cl-fab {
+  position: fixed;
+  right: 0;
+  top: 50%;
+  transform: translateY(-50%);
+  z-index: 2147483638;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 14px 10px 11px;
+  background: rgba(12, 15, 22, 0.88);
+  color: #f8fafc;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-right: none;
+  border-radius: 14px 0 0 14px;
+  box-shadow: -6px 10px 28px rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+  cursor: pointer;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.2px;
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  transition: padding-right 0.18s ease, background 0.18s ease, border-color 0.18s ease;
+}
+
+.cl-fab:hover {
+  padding-right: 18px;
+  background: rgba(20, 26, 40, 0.96);
+  border-color: rgba(96, 165, 250, 0.55);
+}
+
+.cl-fab-icon {
+  width: 19px;
+  height: 19px;
+  display: block;
+  flex-shrink: 0;
+}
+
+/* Full-viewport auto-adjustable right drawer */
+.cl-drawer {
+  position: fixed;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  height: 100vh;
+  height: 100dvh;
+  width: clamp(380px, 28vw, 480px);
+  max-width: calc(100vw - 24px);
+  min-width: 340px;
+  z-index: 2147483640;
+  background: #090b10;
+  border-left: 1px solid rgba(255, 255, 255, 0.09);
+  box-shadow: -14px 0 42px rgba(0, 0, 0, 0.65);
+  transform: translateX(100%);
+  transition: transform 0.24s cubic-bezier(0.22, 1, 0.36, 1), width 0.2s ease;
+  overflow: hidden;
+  overscroll-behavior: contain;
+}
+
+.cl-drawer.open {
+  transform: translateX(0);
+}
+
+.cl-drawer.resizing {
+  transition: none;
+}
+
+/* Left-edge drag handle with subtle grip pill */
+.cl-resize-handle {
+  position: absolute;
+  left: -4px;
+  top: 0;
+  width: 9px;
+  height: 100%;
+  cursor: ew-resize;
+  z-index: 20;
+}
+
+.cl-resize-handle::after {
+  content: "";
+  position: absolute;
+  left: 3px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 3px;
+  height: 44px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.14);
+  transition: background 0.16s ease, height 0.16s ease;
+}
+
+.cl-resize-handle:hover::after,
+.cl-drawer.resizing .cl-resize-handle::after {
+  background: #3b82f6;
+  height: 76px;
+}
+
+/* Pin iframe to exact 100% of drawer height & width */
+.cl-frame {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  border: none;
+  display: block;
+  background: #090b10;
+}

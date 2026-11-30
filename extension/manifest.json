@@ -1,19 +1,19 @@
 {
   "manifest_version": 3,
   "name": "CommentLens",
-  "version": "2.0.0",
+  "version": "2.1.0",
   "description": "YouTube comment sentiment analytics, AI video summaries, clickable transcripts, and instant translation.",
   "permissions": ["activeTab", "storage", "scripting"],
   "host_permissions": [
+    "https://*.vercel.app/*",
+    "https://*.netlify.app/*",
     "https://*.onrender.com/*",
     "https://*.modal.run/*",
     "https://*.run.app/*",
+    "https://*.on.aws/*",
     "https://abhishek2775-commentlens-api.hf.space/*",
     "https://www.youtube.com/*",
-    "https://m.youtube.com/*",
-    "https://*.vercel.app/*",
-    "https://*.netlify.app/*",
-    "https://*.on.aws/*"
+    "https://m.youtube.com/*"
   ],
   "content_scripts": [
     {
@@ -23,6 +23,30 @@
       ],
       "js": ["content.js"],
       "run_at": "document_idle"
+    },
+    {
+      "matches": [
+        "https://www.youtube.com/*",
+        "https://m.youtube.com/*"
+      ],
+      "js": ["sidepanel_injector.js"],
+      "run_at": "document_idle"
+    }
+  ],
+  "web_accessible_resources": [
+    {
+      "resources": [
+        "sidepanel.html",
+        "sidepanel.css",
+        "sidepanel.js",
+        "sidepanel_host.css",
+        "popup.html",
+        "icon.svg"
+      ],
+      "matches": [
+        "https://www.youtube.com/*",
+        "https://m.youtube.com/*"
+      ]
     }
   ],
   "icons": {
