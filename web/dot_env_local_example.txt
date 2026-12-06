@@ -1,0 +1,11 @@
+NEXT_PUBLIC_SUPABASE_URL=https://your-project.supabase.co
+NEXT_PUBLIC_SUPABASE_ANON_KEY=your-supabase-anon-key
+
+MODAL_ANALYZE_URL=https://your-modal-analyze-endpoint.modal.run
+HF_SPACE_URL=https://your-hf-space.hf.space
+HF_TOKEN=
+
+LLM_BACKEND_URLS=https://your-vercel-api.vercel.app,https://your-netlify-api.netlify.app,https://your-render-api.onrender.com,https://your-modal-video-api.modal.run,https://your-aws-lambda-url.on.aws
+
+UPSTASH_REDIS_REST_URL=https://your-db.upstash.io
+UPSTASH_REDIS_REST_TOKEN=your-upstash-token
