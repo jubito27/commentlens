@@ -10,6 +10,7 @@ import numpy as np
 import requests
 import torch
 from transformers import AutoModelForSequenceClassification, AutoTokenizer
+from redis_cache import cache_get, cache_set
 
 MODEL_NAME = "cardiffnlp/twitter-xlm-roberta-base-sentiment-multilingual"
 CONFIDENCE_THRESHOLD = 0.45
@@ -217,6 +218,7 @@ class CommentLensAnalyzer:
         self.id2label = {0: "Neutral", 1: "Positive", 2: "Negative"}
         self.use_onnx = False
         self.cache = {}
+        
 
         onnx_dir = os.getenv("ONNX_MODEL_DIR", "")
         onnx_file = os.path.join(onnx_dir, "model_int8.onnx") if onnx_dir else ""
@@ -335,7 +337,11 @@ class CommentLensAnalyzer:
         cache_key = f"v3:{vid}:{max_comments}"
         if cache_key in self.cache:
             return self.cache[cache_key]
-
+        redis_key = f"cl:sent:{vid}:{max_comments}"
+        cached = cache_get(redis_key)
+        if cached:
+            self.cache[cache_key] = cached
+            return {**cached, "cache_hit": "upstash-redis"}
         try:
             raw_items = fetch_youtube_comments(vid, max_comments)
         except Exception as exc:
@@ -410,4 +416,5 @@ class CommentLensAnalyzer:
         }
 
         self.cache[cache_key] = response
+        cache_set(redis_key, response, ttl_seconds=43200)
         return response

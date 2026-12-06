@@ -9,6 +9,7 @@ from youtube_transcript_api import (
     TranscriptsDisabled,
     YouTubeTranscriptApi,
 )
+from redis_cache import cache_get, cache_set
 
 # In-memory TTL caches (Render 512 MB RAM friendly)
 TRANSCRIPT_CACHE: TTLCache = TTLCache(maxsize=200, ttl=86400)  # 24 hours
@@ -338,6 +339,11 @@ def summarize_video(url_or_id: Optional[str] = None, transcript: Optional[str] =
         if cached:
             return {**cached, "cached": True}
 
+    if video_id:
+        cached = cache_get(f"cl:vsum:{video_id}")
+        if cached and cached.get("summary"):
+            return {**cached, "cached": True}
+
     if not transcript:
         if not video_id:
             return {"success": False, "error": "Provide a valid YouTube 'url' or raw 'transcript'."}
@@ -359,7 +365,7 @@ def summarize_video(url_or_id: Optional[str] = None, transcript: Optional[str] =
             "llm_provider": provider,
         }
         if video_id:
-            _cache_set(SUMMARY_CACHE, f"summary:{video_id}", payload)
+            cache_set(f"cl:vsum:{video_id}", payload, ttl_seconds=86400)
         return {**payload, "cached": False}
     except Exception as exc:
         return {"success": False, "error": str(exc)}
@@ -413,6 +419,11 @@ def summarize_comments(comments: list, video_id: Optional[str] = None) -> Dict[s
         if cached:
             return {**cached, "cached": True}
 
+    if vid:
+        cached = cache_get(f"cl:csum:{vid}")
+        if cached and cached.get("summary"):
+            return {**cached, "cached": True}
+
     formatted_lines = []
     for item in comments[:150]:
         if isinstance(item, dict):
@@ -446,7 +457,7 @@ def summarize_comments(comments: list, video_id: Optional[str] = None) -> Dict[s
             "llm_provider": provider,
         }
         if vid:
-            _cache_set(COMMENTS_SUMMARY_CACHE, f"csum:{vid}", payload)
+            cache_set(f"cl:csum:{vid}", payload, ttl_seconds=86400)
         return {**payload, "cached": False}
     except Exception as exc:
         return {"success": False, "error": str(exc)}

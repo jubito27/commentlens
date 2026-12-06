@@ -1,3 +1,5 @@
+import { redisGet, redisSet } from "@/lib/redis";
+
 export function extractVideoId(input) {
   const value = (input || "").trim();
   if (/^[a-zA-Z0-9_-]{11}$/.test(value)) return value;
@@ -78,6 +80,9 @@ async function callHfGradio(videoId, maxComments) {
 }
 
 export async function analyzeSentimentWithFailover(videoId, maxComments = 100) {
+  const cacheKey = `cl:sent:${videoId}:${Number(maxComments)}`;
+  const hit = await redisGet(cacheKey);
+  if (hit) return { data: hit, provider: "Upstash Redis Cache" };
   const modalUrl = (process.env.MODAL_ANALYZE_URL || "").trim();
   const errors = [];
 
@@ -96,6 +101,7 @@ export async function analyzeSentimentWithFailover(videoId, maxComments = 100) {
       if (!resp.ok || data.error || data.detail) {
         throw new Error(data.detail || data.error || `Modal HTTP ${resp.status}`);
       }
+      await redisSet(cacheKey, data, 43200);
       return { data, provider: "Modal" };
     } catch (err) {
       errors.push(`Modal: ${err.message}`);
@@ -103,15 +109,20 @@ export async function analyzeSentimentWithFailover(videoId, maxComments = 100) {
   }
 
   try {
-    return await callHfGradio(videoId, maxComments);
-  } catch (err) {
-    errors.push(`HF: ${err.message}`);
-  }
+  const hfRes = await callHfGradio(videoId, maxComments);
+  await redisSet(cacheKey, hfRes.data, 43200);
+  return hfRes;
+} catch (err) {
+  errors.push(`HF: ${err.message}`);
+}
 
   throw new Error(`All sentiment backends failed (${errors.join(" | ")})`);
 }
 
 export async function summarizeCommentsWithFailover(videoId, sentimentData) {
+  const cacheKey = `cl:csum:${videoId}`;
+  const hit = await redisGet(cacheKey);
+  if (hit?.summary) return { summary: hit.summary, llm_provider: `${hit.llm_provider || "LLM"} (Redis)` };
   const urls = (process.env.LLM_BACKEND_URLS || "")
     .split(",")
     .map((u) => u.trim().replace(/\/+$/, ""))
@@ -147,16 +158,18 @@ export async function summarizeCommentsWithFailover(videoId, sentimentData) {
       });
       clearTimeout(timer);
       const data = await resp.json().catch(() => ({}));
+      
       if (resp.ok && data.summary) {
-        return {
+        const result = {
           summary: data.summary,
           llm_provider: data.llm_provider || "LLM"
         };
+        await redisSet(cacheKey, result, 86400);
+        return result;
       }
     } catch {
       // Try next cloud host
     }
   }
-
   return { summary: null, llm_provider: null };
 }

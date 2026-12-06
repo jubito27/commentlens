@@ -22,7 +22,7 @@ api.upload_folder(
     folder_path=".",
     repo_id="Abhishek2775/commentlens-api",
     repo_type="space",
-    allow_patterns=["core.py", "app.py", "requirements.txt"],
+    allow_patterns=["core.py", "app.py", "redis_cache.py", "requirements.txt"],
     commit_message="Sync backend from deploy.sh",
 )
 print("HF Space synced successfully.")

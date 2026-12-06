@@ -83,7 +83,7 @@ image = (
         "ORT_NUM_THREADS": "4",
     })
     .run_function(build_onnx_model)
-    .add_local_python_source("core")
+    .add_local_python_source("core" , "redis_cache")
 )
 
 video_image = (
@@ -95,7 +95,8 @@ video_image = (
         "cachetools",
         "python-dotenv",
     )
-    .add_local_python_source("video_core", "video_server")
+    .add_local_python_source("video_core", "video_server", "redis_cache")
+
 )
 
 app = modal.App("commentlens-api")
@@ -104,6 +105,8 @@ app = modal.App("commentlens-api")
 @app.function(secrets=[modal.Secret.from_name("commentlens-secrets")]) 
 def some_function():
     os.getenv("YOUTUBE_API_KEY")
+    os.getenv("UPSTASH_REDIS_REST_URL")             
+    os.getenv("UPSTASH_REDIS_REST_TOKEN") 
 
 @app.function(secrets=[modal.Secret.from_name("commentlens-video-secrets")])
 def some_function():                              
