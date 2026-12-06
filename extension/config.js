@@ -23,6 +23,7 @@ window.COMMENTLENS_CONFIG = {
     { id: "render",  name: "Render",  url: "https://commentlens-video.onrender.com" },
     { id: "modal",   name: "Modal",   url: "https://chirag-sharma1008cs--commentlens-api-video-api.modal.run" },
     { id: "aws",  name: "AWS",     url: "https://k5sqnxzsa4y6exekms4g4e6ovu0johtc.lambda-url.ap-southeast-2.on.aws" }
-  ]
+  ],
+  WEB_DASHBOARD_URL: "https://commentlens-web.vercel.app/",
 };
 

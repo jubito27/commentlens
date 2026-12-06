@@ -61,6 +61,41 @@
     }
   });
 
+  const shareWebBtn = document.getElementById("share-web-btn");
+if (shareWebBtn) {
+  shareWebBtn.addEventListener("click", async () => {
+    const webBase = (window.COMMENTLENS_CONFIG?.WEB_DASHBOARD_URL || "").replace(/\/+$/, "");
+    if (!webBase || webBase.includes("YOUR-") || !currentVideoId) return;
+
+    const oldLabel = shareWebBtn.textContent;
+    shareWebBtn.disabled = true;
+    shareWebBtn.textContent = "Creating link…";
+
+    try {
+      const resp = await fetch(`${webBase}/api/analyze`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          url: currentVideoId,
+          max_comments: Number(maxCommentsSelect?.value || 100),
+        }),
+      });
+      const data = await resp.json();
+      if (!resp.ok || !data.id) throw new Error(data.error || `HTTP ${resp.status}`);
+
+      const reportUrl = `${webBase}/report/${data.id}`;
+      await navigator.clipboard.writeText(reportUrl).catch(() => {});
+      shareWebBtn.textContent = "Link Copied ✓";
+      extApi.tabs.create({ url: reportUrl });
+    } catch (err) {
+      shareWebBtn.textContent = "Share Failed";
+    } finally {
+      shareWebBtn.disabled = false;
+      setTimeout(() => { shareWebBtn.textContent = oldLabel; }, 2000);
+    }
+  });
+}
+
   // Virtual tabs & scripting shim so untouched popup.js and video.js work seamlessly
   const tabsShim = {
     query(_queryInfo, callback) {

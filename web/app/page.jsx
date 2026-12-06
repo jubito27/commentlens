@@ -166,6 +166,11 @@ export default function HomePage() {
           )}
         </section>
       </div>
+      <footer className="border-t border-white/5 py-6 text-center text-xs text-slate-500">
+        <Link href="/privacy" className="hover:text-slate-300">Privacy Policy</Link>
+        <span className="mx-2">•</span>
+        <Link href="/status" className="hover:text-slate-300">System Status</Link>
+      </footer>
     </main>
   );
 }
