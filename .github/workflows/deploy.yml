@@ -1,0 +1,195 @@
+name: CommentLens CI/CD
+
+on:
+  push:
+    branches: ["main"]
+  pull_request:
+    branches: ["main"]
+  workflow_dispatch:
+
+concurrency:
+  group: commentlens-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  ci-backend:
+    name: Backend Syntax & Pytest
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: "pip"
+          cache-dependency-path: backend/requirements-video.txt
+
+      - name: Install lightweight API & test dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r backend/requirements-video.txt pytest httpx
+
+      - name: Compile-check all Python backend modules
+        run: python -m py_compile backend/*.py
+
+      - name: Run backend unit & FastAPI tests
+        run: pytest backend/tests -v
+
+  ci-extension:
+    name: Extension Manifest, JS Syntax & Secret Scan
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Validate manifest.json, file references & secret hygiene
+        run: |
+          node - <<'EOF'
+          const fs = require("fs");
+          const path = require("path");
+
+          const extDir = path.resolve("extension");
+          const manifestPath = path.join(extDir, "manifest.json");
+          const manifest = JSON.parse(fs.readFileSync(manifestPath, "utf8"));
+
+          if (manifest.manifest_version !== 3) {
+            throw new Error("manifest_version must be 3");
+          }
+          if (!manifest.name || !manifest.version) {
+            throw new Error("manifest.json must include name and version");
+          }
+
+          // Ensure local secrets.js is never committed to Git
+          if (fs.existsSync(path.join(extDir, "secrets.js"))) {
+            throw new Error("extension/secrets.js is tracked in Git! Remove it before pushing.");
+          }
+
+          // Verify all content_scripts and web_accessible_resources exist
+          const referenced = new Set();
+          for (const cs of manifest.content_scripts || []) {
+            for (const f of cs.js || []) referenced.add(f);
+            for (const f of cs.css || []) referenced.add(f);
+          }
+          for (const war of manifest.web_accessible_resources || []) {
+            for (const f of war.resources || []) referenced.add(f);
+          }
+          if (manifest.action?.default_popup) referenced.add(manifest.action.default_popup);
+
+          for (const rel of referenced) {
+            const full = path.join(extDir, rel);
+            if (!fs.existsSync(full)) {
+              throw new Error(`Missing file referenced in manifest.json: extension/${rel}`);
+            }
+          }
+
+          console.log(`Manifest OK (${manifest.name} v${manifest.version}, ${referenced.size} files verified).`);
+          EOF
+
+      - name: Syntax-check all extension & serverless JS files
+        run: |
+          for f in extension/*.js; do
+            [ -e "$f" ] || continue
+            echo "Checking $f"
+            node --check "$f"
+          done
+          if [ -f "netlify-api/netlify/functions/api.mjs" ]; then
+            echo "Checking netlify-api/netlify/functions/api.mjs"
+            node --check netlify-api/netlify/functions/api.mjs
+          fi
+
+  deploy-modal:
+    name: Deploy to Modal
+    needs: [ci-backend, ci-extension]
+    if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref == 'refs/heads/main')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Deploy Modal app
+        working-directory: backend
+        env:
+          MODAL_TOKEN_ID: ${{ secrets.MODAL_TOKEN_ID }}
+          MODAL_TOKEN_SECRET: ${{ secrets.MODAL_TOKEN_SECRET }}
+        run: |
+          if [ -z "$MODAL_TOKEN_ID" ] || [ -z "$MODAL_TOKEN_SECRET" ]; then
+            echo "MODAL_TOKEN_ID / MODAL_TOKEN_SECRET not set — skipping Modal deploy."
+            exit 0
+          fi
+          pip install --quiet modal
+          modal deploy modal_app.py
+
+  deploy-hf-space:
+    name: Sync Hugging Face Space
+    needs: [ci-backend, ci-extension]
+    if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref == 'refs/heads/main')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Upload backend files to Hugging Face Space
+        working-directory: backend
+        env:
+          HF_TOKEN: ${{ secrets.HF_WRITE_TOKEN }}
+        run: |
+          if [ -z "$HF_TOKEN" ]; then
+            echo "HF_WRITE_TOKEN not set — skipping Hugging Face Space sync."
+            exit 0
+          fi
+          pip install --quiet huggingface_hub
+          python - <<'EOF'
+          import os
+          from huggingface_hub import HfApi
+
+          api = HfApi(token=os.environ["HF_TOKEN"])
+          api.upload_folder(
+              folder_path=".",
+              repo_id="Abhishek2775/commentlens-api",
+              repo_type="space",
+              allow_patterns=["core.py", "app.py", "redis_cache.py", "requirements.txt"],
+              commit_message=f"CI/CD sync ({os.environ.get('GITHUB_SHA', '')[:7]})",
+          )
+          print("Hugging Face Space synced successfully.")
+          EOF
+
+  deploy-aws-lambda:
+    name: Deploy AWS Lambda (Optional)
+    needs: [ci-backend, ci-extension]
+    if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref == 'refs/heads/main')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Package & update AWS Lambda function
+        env:
+          AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          AWS_REGION: ${{ secrets.AWS_REGION }}
+          AWS_LAMBDA_FUNCTION: ${{ secrets.AWS_LAMBDA_FUNCTION }}
+        run: |
+          if [ -z "$AWS_ACCESS_KEY_ID" ] || [ -z "$AWS_SECRET_ACCESS_KEY" ] || [ ! -f "aws-lambda/index.mjs" ]; then
+            echo "AWS secrets or aws-lambda/index.mjs not configured — skipping AWS Lambda deploy."
+            exit 0
+          fi
+          REGION="${AWS_REGION:-ap-southeast-2}"
+          FUNC="${AWS_LAMBDA_FUNCTION:-commentlens-video-api}"
+          (cd aws-lambda && zip -q -r ../lambda.zip .)
+          aws lambda update-function-code \
+            --region "$REGION" \
+            --function-name "$FUNC" \
+            --zip-file fileb://lambda.zip
+          echo "AWS Lambda function $FUNC updated in $REGION."
