@@ -56,12 +56,19 @@ export default function HomePage() {
           <p className="mx-auto mt-3 max-w-2xl text-sm text-slate-400 sm:text-base">
             Paste any YouTube video or Shorts link to run multilingual sentiment analytics, AI theme summaries, and get a permanent shareable report link—no extension required.
           </p>
-          <div className="mt-5 flex justify-center">
+          <div className="mt-5 flex flex-wrap justify-center gap-3">
             <Link
               href="/compare"
               className="inline-flex items-center gap-2 rounded-xl border border-purple-500/35 bg-purple-500/10 px-4 py-2 text-xs font-semibold text-purple-200 transition hover:bg-purple-500/20"
             >
               Compare 2–3 Videos Side-by-Side →
+            </Link>
+            <Link
+              href="/status"
+              className="inline-flex items-center gap-2 rounded-xl border border-emerald-500/35 bg-emerald-500/10 px-4 py-2 text-xs font-semibold text-emerald-200 transition hover:bg-emerald-500/20"
+            >
+              <span className="h-2 w-2 rounded-full bg-emerald-400" />
+              Live Cloud Status
             </Link>
           </div>
         </header>
